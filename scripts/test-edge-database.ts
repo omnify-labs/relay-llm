@@ -92,6 +92,15 @@ try {
     );
     assert.equal(Number((await sql`SELECT count(*) FROM relay_internal.requests`)[0].count), 20);
   });
+  await check('a member personal free policy never changes the workspace payer grace', async () => {
+    await sql`UPDATE test_accounts SET paid=false`;
+    await sql`INSERT INTO user_billing VALUES (${member}::uuid, 'india_50_strict')`;
+    await sql`UPDATE user_budgets SET budget=1,plan_base=1 WHERE user_id=${actor}`;
+    assert.equal(await admit('team-member', 'google', member), 'allowed');
+    await sql`UPDATE user_budgets SET spend=1.5 WHERE user_id=${actor}`;
+    assert.equal(await admit('team-member', 'google', member), 'allowed');
+    assert.equal((await snapshot(sql, actor, [member], [])).actors[member].strictFreeBudget, false);
+  });
   await check('concurrent run cap stays bounded across database connections', async () => {
     await Promise.all(Array.from({ length: 20 }, (_, i) => admit(`run-${i}`)));
     assert.equal(

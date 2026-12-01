@@ -48,7 +48,7 @@ BEGIN
   IF b.spend IS NULL OR b.budget IS NULL OR b.plan_base IS NULL THEN
     RAISE EXCEPTION 'Incomplete budget record';
   END IF;
-  strict_free := EXISTS (SELECT 1 FROM public.user_billing
+  strict_free := payer = actor AND EXISTS (SELECT 1 FROM public.user_billing
     WHERE user_id = actor::uuid AND free_credit_policy = 'india_50_strict')
     AND public.has_paid_subscription(actor::uuid) IS NOT TRUE;
   DELETE FROM relay_internal.run_admissions WHERE user_id = actor

@@ -563,7 +563,9 @@ identifies the `india_50_strict` cohort. Unpaid accounts in this cohort receive 
 run overrun: every model request, including an admitted run, checks the current
 balance. A 402 `Budget exceeded` uses the extension's existing upgrade UI. Purchased
 credits raise the usable balance normally; active paid plans retain existing paid
-admission behavior. Other accounts retain their existing grace policy.
+admission behavior. Other accounts retain their existing grace policy. The strict
+free policy applies only when the actor pays from their own personal balance,
+never a workspace pool. Node and both edge paths use this same rule.
 
 Deploy dependency: apply Dassi migration `20261201000100_india_free_credit_policy.sql`
 before deploying this Relay revision (budget reads fail closed if the column is

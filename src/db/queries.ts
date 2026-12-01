@@ -61,11 +61,11 @@ export async function getUserBudget(userId: string): Promise<UserBudget | null> 
   const sql = getDb();
   const rows = await sql`
     SELECT b.budget, b.spend, b.plan_base, public.workspace_member_blocked(${userId}) AS member_blocked,
-      CASE WHEN u.free_credit_policy = 'india_50_strict'
+      CASE WHEN b.user_id = ${userId} AND u.free_credit_policy = 'india_50_strict'
         THEN public.has_paid_subscription(${userId}::uuid) IS NOT TRUE
         ELSE false END AS strict_free_budget
     FROM user_budgets b
-    LEFT JOIN public.user_billing u ON u.user_id::text = b.user_id
+    LEFT JOIN public.user_billing u ON u.user_id = ${userId}::uuid
     WHERE b.user_id = public.billing_account_id(${userId})
     LIMIT 1
   `;

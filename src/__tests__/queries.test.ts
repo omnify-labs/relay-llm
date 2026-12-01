@@ -188,12 +188,12 @@ describe('getUserBudget', () => {
     const { sql, values } = reconstructSql(mockSqlFn.mock.calls[0]);
     expect(sql).toBe(
       "SELECT b.budget, b.spend, b.plan_base, public.workspace_member_blocked($0) AS member_blocked, " +
-        "CASE WHEN u.free_credit_policy = 'india_50_strict' THEN public.has_paid_subscription($1::uuid) IS NOT TRUE " +
+        "CASE WHEN b.user_id = $1 AND u.free_credit_policy = 'india_50_strict' THEN public.has_paid_subscription($2::uuid) IS NOT TRUE " +
         'ELSE false END AS strict_free_budget FROM user_budgets b ' +
-        'LEFT JOIN public.user_billing u ON u.user_id::text = b.user_id ' +
-        'WHERE b.user_id = public.billing_account_id($2) LIMIT 1',
+        'LEFT JOIN public.user_billing u ON u.user_id = $3::uuid ' +
+        'WHERE b.user_id = public.billing_account_id($4) LIMIT 1',
     );
-    expect(values).toEqual(['u1', 'u1', 'u1']);
+    expect(values).toEqual(['u1', 'u1', 'u1', 'u1', 'u1']);
   });
 
   it('reports a member blocked by their monthly limit', async () => {
