@@ -555,3 +555,21 @@ commit with the ledger transaction. Pending tier changes and refunds invalidate
 admissions for the owner and historical workspace members, including removed seats.
 Run `pnpm test:redemption-database` for concurrent grants, refunds and purchase
 preservation, alongside the existing typecheck, lint and unit tests.
+
+### Indian free registrations without run grace
+
+After Dassi's regional grant migration is applied, `user_billing.free_credit_policy`
+identifies the `india_50_strict` cohort. Unpaid accounts in this cohort receive no
+run overrun: every model request, including an admitted run, checks the current
+balance. A 402 `Budget exceeded` uses the extension's existing upgrade UI. Purchased
+credits raise the usable balance normally; active paid plans retain existing paid
+admission behavior. Other accounts retain their existing grace policy. The strict
+free policy applies only when the actor pays from their own personal balance,
+never a workspace pool. Node and both edge paths use this same rule.
+
+Deploy dependency: apply Dassi migration `20261201000100_india_free_credit_policy.sql`
+before deploying this Relay revision (budget reads fail closed if the column is
+missing). Deploy Relay before activating new grants with Dassi's
+`INDIA_FREE_CREDITS_START_AT`. The staging Worker's SQL admission migration also
+needs reapplying when using that path. A model response already in flight is fully
+settled; this removes the extra $2 grace, not per-token streaming overshoot.

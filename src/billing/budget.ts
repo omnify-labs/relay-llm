@@ -12,7 +12,7 @@ import type { MiddlewareHandler } from 'hono';
 import { getUserBudget, hasPaidSubscription } from '../db/queries.js';
 import { admittedOverrunUsd, admitRun } from './run-admission.js';
 
-import { FREE_TIER_PLAN_BASE_CEILING, TRIAL_RUN_OVERRUN_USD } from './policy.js';
+import { runOverrunUsd } from './policy.js';
 
 /**
  * USD a free/trial account may spend past its budget so the run that crosses it can
@@ -31,7 +31,13 @@ export { TRIAL_RUN_OVERRUN_USD } from './policy.js';
 export const paidModelMiddleware: MiddlewareHandler = async (c, next) => {
   try {
     if (!(await hasPaidSubscription(c.get('userId') as string))) {
-      return c.json({ error: 'Dassi Pro requires an active paid subscription. Choose Dassi Flash or Dassi Lite.' }, 403);
+      return c.json(
+        {
+          error:
+            'Dassi Pro requires an active paid subscription. Choose Dassi Flash or Dassi Lite.',
+        },
+        403,
+      );
     }
   } catch {
     return c.json({ error: 'Unable to verify paid model access. Please try again.' }, 503);
@@ -69,7 +75,9 @@ export const budgetMiddleware: MiddlewareHandler = async (c, next) => {
       return c.json({ error: 'No budget record found. Please set up billing.' }, 403);
     }
 
-    if (budget.spend >= budget.budget + (overrunUsd ?? 0)) {
+    const allowance = runOverrunUsd(budget.planBase, budget.strictFreeBudget);
+    const activeAllowance = overrunUsd === null ? 0 : Math.min(overrunUsd, allowance);
+    if (budget.spend >= budget.budget + activeAllowance) {
       return c.json({ error: 'Budget exceeded' }, 402);
     }
 
@@ -78,7 +86,6 @@ export const budgetMiddleware: MiddlewareHandler = async (c, next) => {
     }
 
     if (runId && overrunUsd === null) {
-      const allowance = budget.planBase > FREE_TIER_PLAN_BASE_CEILING ? Infinity : TRIAL_RUN_OVERRUN_USD;
       admitRun(userId, runId, Date.now(), allowance);
     }
 

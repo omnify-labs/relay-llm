@@ -42,6 +42,68 @@ beforeEach(() => {
 
 beforeEach(() => __resetAdmissionsForTests());
 
+describe('budgetMiddleware — Indian 50-credit cohort without grace', () => {
+  const balance = (spend: number, budget = 0.5) => ({
+    spend,
+    budget,
+    planBase: 0.5,
+    memberBlocked: false,
+    strictFreeBudget: true,
+  });
+  const call = (app: Hono, runId = 'india') =>
+    app.request('/test', { headers: { 'X-Dassi-Run-Id': runId } });
+
+  it('stops the same task at 50 credits instead of granting a two-dollar overrun', async () => {
+    const app = buildTestApp();
+    mockGetUserBudget.mockResolvedValueOnce(balance(0.49));
+    expect((await call(app)).status).toBe(200);
+    mockGetUserBudget.mockResolvedValueOnce(balance(0.5));
+    const exhausted = await call(app);
+    expect(exhausted.status).toBe(402);
+    expect(await exhausted.json()).toEqual({ error: 'Budget exceeded' });
+    expect(mockGetUserBudget).toHaveBeenCalledTimes(2);
+  });
+
+  it('cannot evade exhaustion with a new run id, no id, or another admitted run', async () => {
+    const app = buildTestApp();
+    mockGetUserBudget.mockResolvedValue(balance(0.49));
+    expect((await call(app, 'first')).status).toBe(200);
+    expect((await call(app, 'second')).status).toBe(200);
+    mockGetUserBudget.mockResolvedValue(balance(0.51));
+    for (const id of ['first', 'second', 'third']) expect((await call(app, id)).status).toBe(402);
+    expect((await app.request('/test')).status).toBe(402);
+  });
+
+  it('respects a persisted stricter policy even if an old finite allowance is cached', async () => {
+    admitRun('user-42', 'india', Date.now(), 2);
+    mockGetUserBudget.mockResolvedValue(balance(0.51));
+    expect((await call(buildTestApp())).status).toBe(402);
+  });
+
+  it('uses purchased credit and allows retrying the same task after a top-up', async () => {
+    const app = buildTestApp();
+    mockGetUserBudget.mockResolvedValueOnce(balance(0.5));
+    expect((await call(app)).status).toBe(402);
+    mockGetUserBudget.mockResolvedValueOnce(balance(0.5, 2.5));
+    expect((await call(app)).status).toBe(200);
+    mockGetUserBudget.mockResolvedValueOnce(balance(2.5, 2.5));
+    expect((await call(app)).status).toBe(402);
+  });
+
+  it('fails closed when the policy or balance cannot be read during a task', async () => {
+    const app = buildTestApp();
+    mockGetUserBudget.mockResolvedValueOnce(balance(0.1));
+    await call(app);
+    mockGetUserBudget.mockRejectedValueOnce(new Error('policy unavailable'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await call(app)).status).toBe(503);
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
+
 describe('budgetMiddleware', () => {
   it('allows request when spend is under budget', async () => {
     mockGetUserBudget.mockResolvedValueOnce({ budget: 25, spend: 10, planBase: 50, memberBlocked: false });
