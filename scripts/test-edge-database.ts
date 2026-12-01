@@ -19,7 +19,7 @@ const actor = '00000000-0000-4000-8000-000000000001';
 const member = '00000000-0000-4000-8000-000000000002';
 let passed = 0;
 async function check(name: string, run: () => Promise<void>) {
-  await sql`TRUNCATE relay_internal.requests, relay_internal.run_admissions, relay_internal.budget_versions, usage_logs, user_budgets, test_accounts CASCADE`;
+  await sql`TRUNCATE relay_internal.requests, relay_internal.run_admissions, relay_internal.budget_versions, usage_logs, user_budgets, user_billing, test_accounts CASCADE`;
   await sql`INSERT INTO test_accounts VALUES (${actor}::uuid, true, ${actor}, false), (${member}::uuid, true, ${actor}, false)`;
   await sql`INSERT INTO user_budgets(user_id,budget,spend,plan_base) VALUES (${actor},10,0,50)`;
   await run();
@@ -63,6 +63,24 @@ try {
     await sql`UPDATE user_budgets SET spend=3 WHERE user_id=${actor}`;
     assert.equal(await admit('trial'), 'budget_exceeded');
   });
+  await check(
+    'new Indian free policy has no grace; old free and paid policies keep theirs',
+    async () => {
+      await sql`UPDATE test_accounts SET paid=false WHERE id=${actor}::uuid`;
+      await sql`INSERT INTO user_billing VALUES (${actor}::uuid, 'india_50_strict')`;
+      await sql`UPDATE user_budgets SET budget=0.5,plan_base=0.5,spend=0.49 WHERE user_id=${actor}`;
+      assert.equal(await admit('india'), 'allowed');
+      await sql`UPDATE user_budgets SET spend=0.5 WHERE user_id=${actor}`;
+      assert.equal(await admit('india'), 'budget_exceeded');
+      assert.equal(await admit('next'), 'budget_exceeded');
+      assert.equal(await admit(null), 'budget_exceeded');
+      await sql`UPDATE user_budgets SET budget=budget+2 WHERE user_id=${actor}`;
+      assert.equal(await admit('india'), 'allowed');
+      assert.equal((await snapshot(sql, actor, [actor], [])).actors[actor].strictFreeBudget, true);
+      await sql`UPDATE test_accounts SET paid=true WHERE id=${actor}::uuid`;
+      assert.equal((await snapshot(sql, actor, [actor], [])).actors[actor].strictFreeBudget, false);
+    },
+  );
   await check('twenty concurrent requests share one persisted admission', async () => {
     assert.deepEqual(
       await Promise.all(Array.from({ length: 20 }, () => admit('same'))),

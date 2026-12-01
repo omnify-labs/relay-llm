@@ -187,10 +187,13 @@ describe('getUserBudget', () => {
     await getUserBudget('u1');
     const { sql, values } = reconstructSql(mockSqlFn.mock.calls[0]);
     expect(sql).toBe(
-      'SELECT budget, spend, plan_base, public.workspace_member_blocked($0) AS member_blocked FROM user_budgets ' +
-        'WHERE user_id = public.billing_account_id($1) LIMIT 1',
+      "SELECT b.budget, b.spend, b.plan_base, public.workspace_member_blocked($0) AS member_blocked, " +
+        "CASE WHEN u.free_credit_policy = 'india_50_strict' THEN public.has_paid_subscription($1::uuid) IS NOT TRUE " +
+        'ELSE false END AS strict_free_budget FROM user_budgets b ' +
+        'LEFT JOIN public.user_billing u ON u.user_id::text = b.user_id ' +
+        'WHERE b.user_id = public.billing_account_id($2) LIMIT 1',
     );
-    expect(values).toEqual(['u1', 'u1']);
+    expect(values).toEqual(['u1', 'u1', 'u1']);
   });
 
   it('reports a member blocked by their monthly limit', async () => {
@@ -201,7 +204,7 @@ describe('getUserBudget', () => {
   it('returns budget record when user exists', async () => {
     mockSqlFn.mockResolvedValueOnce([{ budget: '25.0000', spend: '3.5000', plan_base: '5.0000' }]);
     const result = await getUserBudget('u1');
-    expect(result).toEqual({ budget: 25, spend: 3.5, planBase: 5, memberBlocked: false });
+    expect(result).toEqual({ budget: 25, spend: 3.5, planBase: 5, memberBlocked: false, strictFreeBudget: false });
   });
 
   it('returns null when user has no budget', async () => {
@@ -216,7 +219,7 @@ describe('getUserBudget', () => {
     // false and silently unlimit the user.
     mockSqlFn.mockResolvedValueOnce([{ budget: null, spend: 'not-a-number', plan_base: null }]);
     const result = await getUserBudget('u1');
-    expect(result).toEqual({ budget: 0, spend: 0, planBase: 0, memberBlocked: false });
+    expect(result).toEqual({ budget: 0, spend: 0, planBase: 0, memberBlocked: false, strictFreeBudget: false });
   });
 
   it('propagates a DB error', async () => {

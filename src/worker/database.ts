@@ -24,6 +24,7 @@ export interface ActorSnapshot {
   paid: boolean;
   memberLimit: number | null;
   memberSpend: number;
+  strictFreeBudget: boolean;
 }
 
 export interface AccountSnapshot {
@@ -58,11 +59,14 @@ export async function snapshot(
       'actors', (SELECT coalesce(jsonb_object_agg(actor, jsonb_build_object(
         'payer', public.billing_account_id(actor),
         'paid', public.has_paid_subscription(actor::uuid) IS TRUE,
+        'strictFreeBudget', CASE WHEN u.free_credit_policy = 'india_50_strict'
+          THEN public.has_paid_subscription(actor::uuid) IS NOT TRUE ELSE false END,
         'memberLimit', trunc(w.monthly_cap_usd * 1000000),
         'memberSpend', coalesce(trunc(w.month_spend_usd * 1000000), 0)
       )), '{}'::jsonb)
         FROM jsonb_array_elements_text(${sql.json(actors)}::jsonb) AS a(actor)
-        LEFT JOIN LATERAL public.workspace_of(actor::uuid) w ON true),
+        LEFT JOIN LATERAL public.workspace_of(actor::uuid) w ON true
+        LEFT JOIN public.user_billing u ON u.user_id = actor::uuid),
       'settled', (SELECT coalesce(jsonb_agg(request_id::text), '[]'::jsonb) FROM relay_internal.requests
         WHERE settled_at IS NOT NULL AND request_id::text IN
           (SELECT jsonb_array_elements_text(${sql.json(pending)}::jsonb)))
@@ -87,6 +91,8 @@ export async function snapshot(
   }
   if (!value || actors.some((actor) => !value.actors[actor]))
     throw new Error('Incomplete snapshot');
+  if (actors.some((actor) => typeof value.actors[actor].strictFreeBudget !== 'boolean'))
+    throw new Error('Incomplete free credit policy');
   return value;
 }
 

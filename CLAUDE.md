@@ -47,6 +47,8 @@ not approval to change the production immediate-revocation policy described belo
   overspend *amount* cap; the gate lands on the **next** run. A **free/trial** account
   (plan base ≤ $10) is admitted too, but its calls are re-checked against budget +
   `TRIAL_RUN_OVERRUN_USD` ($2), so the crossing task can finish while a loop stops.
+  Exception: new Indian free grants with `india_50_strict` have zero overrun and
+  stop mid-run at the next model call; active paid plans retain the paid policy.
 - A run stays admitted until it ends. Reclamation: the extension's explicit end signal
   (`POST /v1/runs/:runId/end`, primary — drops the admission at once) and a **sliding**
   idle window (`RUN_ADMISSION_TTL_MS`, refreshed on every admitted call — an active run

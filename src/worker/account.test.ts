@@ -50,7 +50,13 @@ beforeEach(async () => {
     actors: Object.fromEntries(
       [actor, member].map((id) => [
         id,
-        { payer: accountId, paid: true, memberLimit: null, memberSpend: 0 },
+        {
+          payer: accountId,
+          paid: true,
+          memberLimit: null,
+          memberSpend: 0,
+          strictFreeBudget: false,
+        },
       ]),
     ),
   };
@@ -156,6 +162,31 @@ it('trial runs share the bounded two-dollar overrun, including concurrent worksp
   const second = request();
   expect(await stub.authorize(second)).toBe('allowed');
   await stub.observe(observation(second));
+  expect(await stub.authorize(request())).toBe('budget_exceeded');
+});
+
+it('Indian free runs stop at the credit ceiling, including locally pending usage', async () => {
+  value.budget = 500_000;
+  value.planBase = 500_000;
+  value.actors[actor].paid = false;
+  value.actors[actor].strictFreeBudget = true;
+  const first = request();
+  expect(await stub.authorize(first)).toBe('allowed');
+  await stub.observe(observation(first));
+  expect(await stub.authorize(request())).toBe('budget_exceeded');
+  expect(await stub.authorize(request('new'))).toBe('budget_exceeded');
+  expect(await stub.authorize(request(null))).toBe('budget_exceeded');
+});
+
+it('Indian free accounts may use purchased credit without a grace extension', async () => {
+  value.budget = 2_500_000;
+  value.spend = 500_000;
+  value.planBase = 500_000;
+  value.actors[actor].paid = false;
+  value.actors[actor].strictFreeBudget = true;
+  expect(await stub.authorize(request())).toBe('allowed');
+  value.spend = 2_500_000;
+  await runDurableObjectAlarm(stub);
   expect(await stub.authorize(request())).toBe('budget_exceeded');
 });
 

@@ -1,5 +1,6 @@
 -- Minimal billing fixture for isolated test databases only. Not a production migration.
 CREATE TABLE test_accounts(id uuid PRIMARY KEY, paid boolean, payer text, blocked boolean);
+CREATE TABLE user_billing(user_id uuid PRIMARY KEY, free_credit_policy text);
 CREATE FUNCTION public.has_paid_subscription(actor uuid) RETURNS boolean LANGUAGE sql AS $$SELECT paid FROM test_accounts WHERE id=actor$$;
 CREATE FUNCTION public.billing_account_id(actor uuid) RETURNS text LANGUAGE sql AS $$SELECT payer FROM test_accounts WHERE id=actor$$;
 CREATE FUNCTION public.billing_account_id(actor text) RETURNS text LANGUAGE sql AS $$SELECT payer FROM test_accounts WHERE id=actor::uuid$$;

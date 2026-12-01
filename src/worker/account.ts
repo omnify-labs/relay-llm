@@ -5,8 +5,7 @@ import type { UsageObservation } from '../proxy/handler.js';
 import {
   DEFAULT_ADMISSION_TTL_MS,
   MAX_ADMITTED_RUNS_PER_USER,
-  FREE_TIER_PLAN_BASE_CEILING,
-  TRIAL_RUN_OVERRUN_USD,
+  runOverrunUsd,
 } from '../billing/policy.js';
 import * as database from './database.js';
 
@@ -118,13 +117,16 @@ export class AccountGate extends DurableObject<AccountEnv> {
   private async fresh(userId: string): Promise<database.AccountSnapshot> {
     let row = this.state();
     let snapshot = row.snapshot ? (JSON.parse(row.snapshot) as database.AccountSnapshot) : null;
-    if (!snapshot?.actors[userId] || Date.now() - row.read_at >= SNAPSHOT_MAX_AGE_MS) {
+    if (
+      typeof snapshot?.actors[userId]?.strictFreeBudget !== 'boolean' ||
+      Date.now() - row.read_at >= SNAPSHOT_MAX_AGE_MS
+    ) {
       // A different member may have started the shared refresh before this actor arrived.
       for (let attempt = 0; attempt < 2; attempt++) {
         await this.refresh();
         row = this.state();
         snapshot = row.snapshot ? (JSON.parse(row.snapshot) as database.AccountSnapshot) : null;
-        if (snapshot?.actors[userId]) break;
+        if (typeof snapshot?.actors[userId]?.strictFreeBudget === 'boolean') break;
       }
     } else if (Date.now() - row.read_at >= SNAPSHOT_REFRESH_MS) {
       this.ctx.waitUntil(
@@ -133,7 +135,10 @@ export class AccountGate extends DurableObject<AccountEnv> {
         }),
       );
     }
-    if (!snapshot?.actors[userId] || Date.now() - row.read_at >= SNAPSHOT_MAX_AGE_MS)
+    if (
+      typeof snapshot?.actors[userId]?.strictFreeBudget !== 'boolean' ||
+      Date.now() - row.read_at >= SNAPSHOT_MAX_AGE_MS
+    )
       throw new Error('Account snapshot expired');
     return snapshot;
   }
@@ -166,6 +171,7 @@ export class AccountGate extends DurableObject<AccountEnv> {
     }
     if (input.provider === 'deepseek' && !actor.paid) return 'paid_required';
     if (value.budget === null) return 'missing_budget';
+    const allowance = runOverrunUsd(value.planBase / 1e6, actor.strictFreeBudget);
     const result = this.ctx.storage.transactionSync(() => {
       this.ctx.storage.sql.exec('DELETE FROM runs WHERE expires_at<=?', now);
       const run = input.runId
@@ -175,7 +181,7 @@ export class AccountGate extends DurableObject<AccountEnv> {
             }>('SELECT overrun FROM runs WHERE user_id=? AND run_id=?', input.userId, input.runId)
             .toArray()[0]
         : undefined;
-      if (!run || run.overrun !== null) {
+      if (actor.strictFreeBudget || !run || run.overrun !== null) {
         const pending = this.ctx.storage.sql
           .exec<{
             total: number;
@@ -185,7 +191,10 @@ export class AccountGate extends DurableObject<AccountEnv> {
             input.userId,
           )
           .one();
-        if (value.spend + pending.total >= value.budget! + (run?.overrun ?? 0))
+        if (
+          value.spend + pending.total >=
+          value.budget! + (actor.strictFreeBudget ? 0 : (run?.overrun ?? 0))
+        )
           return 'budget_exceeded';
         if (actor.memberLimit !== null && actor.memberSpend + pending.member >= actor.memberLimit)
           return 'member_limit';
@@ -202,7 +211,7 @@ export class AccountGate extends DurableObject<AccountEnv> {
             input.userId,
             input.runId,
             now + DEFAULT_ADMISSION_TTL_MS,
-            value.planBase > FREE_TIER_PLAN_BASE_CEILING * 1e6 ? null : TRIAL_RUN_OVERRUN_USD * 1e6,
+            Number.isFinite(allowance) ? allowance * 1e6 : null,
           );
       }
       this.ctx.storage.sql.exec(
