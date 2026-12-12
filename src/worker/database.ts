@@ -21,7 +21,6 @@ export function connect(binding: Hyperdrive): postgres.Sql {
 
 export interface ActorSnapshot {
   payer: string;
-  paid: boolean;
   memberLimit: number | null;
   memberSpend: number;
   strictFreeBudget: boolean;
@@ -58,7 +57,6 @@ export async function snapshot(
       'revision', coalesce(v.revision, 0)::text,
       'actors', (SELECT coalesce(jsonb_object_agg(actor, jsonb_build_object(
         'payer', public.billing_account_id(actor),
-        'paid', public.has_paid_subscription(actor::uuid) IS TRUE,
         'strictFreeBudget', CASE WHEN public.billing_account_id(actor) = actor
           AND u.free_credit_policy = 'india_50_strict'
           THEN public.has_paid_subscription(actor::uuid) IS NOT TRUE ELSE false END,

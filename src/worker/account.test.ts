@@ -52,7 +52,6 @@ beforeEach(async () => {
         id,
         {
           payer: accountId,
-          paid: true,
           memberLimit: null,
           memberSpend: 0,
           strictFreeBudget: false,
@@ -168,7 +167,6 @@ it('trial runs share the bounded two-dollar overrun, including concurrent worksp
 it('Indian free runs stop at the credit ceiling, including locally pending usage', async () => {
   value.budget = 500_000;
   value.planBase = 500_000;
-  value.actors[actor].paid = false;
   value.actors[actor].strictFreeBudget = true;
   const first = request();
   expect(await stub.authorize(first)).toBe('allowed');
@@ -182,7 +180,6 @@ it('Indian free accounts may use purchased credit without a grace extension', as
   value.budget = 2_500_000;
   value.spend = 500_000;
   value.planBase = 500_000;
-  value.actors[actor].paid = false;
   value.actors[actor].strictFreeBudget = true;
   expect(await stub.authorize(request())).toBe('allowed');
   value.spend = 2_500_000;
@@ -244,12 +241,8 @@ it('budget revision changes revoke existing runs on refresh', async () => {
   expect(await stub.authorize(request())).toBe('budget_exceeded');
 });
 
-it('paid eligibility and payer changes apply when the snapshot refreshes', async () => {
-  const input = { ...request(), provider: 'deepseek' };
-  expect(await stub.authorize(input)).toBe('allowed');
-  value.actors[actor].paid = false;
-  await runDurableObjectAlarm(stub);
-  expect(await stub.authorize({ ...request(), provider: 'deepseek' })).toBe('paid_required');
+it('a payer change applies when the snapshot refreshes', async () => {
+  expect(await stub.authorize({ ...request(), provider: 'deepseek' })).toBe('allowed');
   value.actors[actor].payer = 'another-account';
   await runDurableObjectAlarm(stub);
   expect(await stub.authorize(request())).toBe('payer_changed');
