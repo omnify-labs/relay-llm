@@ -169,7 +169,6 @@ export class AccountGate extends DurableObject<AccountEnv> {
       this.ctx.storage.sql.exec('DELETE FROM runs WHERE user_id=?', input.userId);
       return 'payer_changed';
     }
-    if (input.provider === 'deepseek' && !actor.paid) return 'paid_required';
     if (value.budget === null) return 'missing_budget';
     const allowance = runOverrunUsd(value.planBase / 1e6, actor.strictFreeBudget);
     const result = this.ctx.storage.transactionSync(() => {

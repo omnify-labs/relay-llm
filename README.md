@@ -140,15 +140,9 @@ version; startup validation requires it. The current SSH/Docker deployment reads
 `/srv/relay-llm/.env` on the Relay host. The DeepSeek account also needs a funded
 API balance. Clients use their existing managed JWT
 at `POST /v1/deepseek/chat/completions` with model `deepseek-flash`. The provider
-key stays on the server. Dassi Pro requires an active paid subscription (including
-Lite); trial and credit-only accounts receive HTTP 403. Relay checks the shared
-`public.has_paid_subscription(uuid)` policy on every DeepSeek request before
-budget admission, so a cached run cannot bypass a downgrade. Database failures
-return HTTP 503. Existing authentication and credit enforcement still apply.
-
-Apply Dassi's `20260927000100_paid_model_access.sql` migration before deploying
-the paid-access gate. It grants execution to server callers only and is also
-used by the model-list endpoint. No credit-balance threshold is used for access.
+key stays on the server. Dassi Pro is Dassi's only managed model and is open to
+every account, trial and free-credit included; no subscription is checked.
+Existing authentication and credit enforcement still apply.
 
 A member holding a seat in a Dassi team workspace draws from that workspace's
 shared budget. The budget check and the charge both resolve the payer through
@@ -263,7 +257,8 @@ RUN_ADMISSION_TTL_MS=1800000
 A relay JWT is an ordinary Dassi (Supabase) session token, so any signed-up account
 can call relay directly. Relay forwards only what Dassi's managed lineup calls:
 Google `models/{gemini-3.8-flash|gemini-3.5-flash-lite}:{generateContent|streamGenerateContent}`
-and the paid-only DeepSeek route. Every other model or endpoint, and all OpenAI and
+and the DeepSeek route. The Google models remain only for extensions too old to
+run managed DeepSeek. Every other model or endpoint, and all OpenAI and
 Anthropic routes, return 403 before budget admission. Adding a model to the Dassi
 lineup (`get-available-models`) requires adding it to `MANAGED_GOOGLE_MODELS` in
 `src/proxy/model-allowlist.ts` and deploying relay first.

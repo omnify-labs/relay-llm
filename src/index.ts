@@ -12,7 +12,7 @@ import { authMiddleware } from './auth/jwt.js';
 import { modelAllowlistMiddleware } from './proxy/model-allowlist.js';
 import { adminAuthMiddleware } from './admin/middleware.js';
 import { adminApp } from './admin/handler.js';
-import { budgetMiddleware, paidModelMiddleware } from './billing/budget.js';
+import { budgetMiddleware } from './billing/budget.js';
 import { pruneAllUsers } from './billing/run-admission.js';
 import { runRoutes } from './billing/run-routes.js';
 import { loadEnv } from './config/env.js';
@@ -43,7 +43,7 @@ app.route('/', runRoutes);
 app.all('/v1/openai/*', authMiddleware, modelAllowlistMiddleware('openai'), budgetMiddleware, proxyHandler('openai'));
 app.all('/v1/anthropic/*', authMiddleware, modelAllowlistMiddleware('anthropic'), budgetMiddleware, proxyHandler('anthropic'));
 app.all('/v1/google/*', authMiddleware, modelAllowlistMiddleware('google'), budgetMiddleware, proxyHandler('google'));
-app.all('/v1/deepseek/*', authMiddleware, modelAllowlistMiddleware('deepseek'), paidModelMiddleware, budgetMiddleware, proxyHandler('deepseek'));
+app.all('/v1/deepseek/*', authMiddleware, modelAllowlistMiddleware('deepseek'), budgetMiddleware, proxyHandler('deepseek'));
 
 // 404 for everything else
 app.notFound((c) => c.json({ error: 'Not found' }, 404));

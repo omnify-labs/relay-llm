@@ -23,10 +23,6 @@ type WorkerServices = { openAccount: typeof openAccount };
 type QueueServices = Pick<typeof database, 'connect' | 'settle'>;
 const runIdValid = (id: string) => /^[a-zA-Z0-9._:-]{1,128}$/.test(id);
 const admissionErrors: Record<string, { status: 402 | 403; error: string }> = {
-  paid_required: {
-    status: 403,
-    error: 'Dassi Pro requires an active paid subscription. Choose Dassi Flash or Dassi Lite.',
-  },
   missing_budget: {
     status: 403,
     error: 'No budget record found. Please set up billing.',

@@ -44,6 +44,12 @@ try {
         'utf8',
       ),
     );
+    await migrationConnection.unsafe(
+      await readFile(
+        new URL('../docs/migrations/20261211_deepseek_for_all_accounts.sql', import.meta.url),
+        'utf8',
+      ),
+    );
   } finally {
     migrationConnection.release();
   }
@@ -113,14 +119,11 @@ try {
     await sql`UPDATE user_budgets SET budget=0 WHERE user_id=${actor}`;
     assert.equal(await admit('member', 'google', member), 'budget_exceeded');
   });
-  await check('paid model access is checked even for an admitted run', async () => {
-    assert.equal(await admit('paid', 'deepseek'), 'allowed');
+  await check('DeepSeek is admitted without a paid subscription', async () => {
     await sql`UPDATE test_accounts SET paid=false WHERE id=${actor}::uuid`;
-    assert.equal(await admit('paid', 'deepseek'), 'paid_required');
+    assert.equal(await admit('paid', 'deepseek'), 'allowed');
   });
-  await check('incomplete billing or eligibility data fails closed', async () => {
-    await sql`UPDATE test_accounts SET paid=NULL WHERE id=${actor}::uuid`;
-    assert.equal(await admit('paid', 'deepseek'), 'paid_required');
+  await check('incomplete billing data fails closed', async () => {
     await sql`UPDATE user_budgets SET budget=NULL WHERE user_id=${actor}`;
     await assert.rejects(() => admit('missing-balance'), /Incomplete budget record/);
   });
@@ -206,7 +209,7 @@ try {
     },
   );
   await check(
-    'snapshot resolves shared payer, entitlements and integer account values',
+    'snapshot resolves shared payer, member limits and integer account values',
     async () => {
       assert.equal(await resolvePayer(sql, member), actor);
       const value = await snapshot(sql, actor, [actor, member], []);
@@ -214,11 +217,9 @@ try {
       assert.equal(value.spend, 0);
       assert.equal(value.planBase, 50_000_000);
       assert.equal(value.actors[member].payer, actor);
-      assert.equal(value.actors[member].paid, true);
       assert.deepEqual(value.settled, []);
-      await sql`UPDATE test_accounts SET paid=false,blocked=true WHERE id=${member}::uuid`;
+      await sql`UPDATE test_accounts SET blocked=true WHERE id=${member}::uuid`;
       const changed = await snapshot(sql, actor, [member], []);
-      assert.equal(changed.actors[member].paid, false);
       assert.equal(changed.actors[member].memberLimit, 0);
     },
   );

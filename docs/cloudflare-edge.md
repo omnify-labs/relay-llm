@@ -15,7 +15,7 @@ network before making a performance claim. The current prototype is staging-only
 Each payer (personal account or shared workspace pool) has one SQLite Durable Object.
 It serializes run admissions and pending usage, so multiple Workers do not independently
 spend a cached balance. A snapshot includes the central balance, active members' caps,
-paid eligibility, and IDs of already settled local events. Refresh and local reconciliation
+and IDs of already settled local events. Refresh and local reconciliation
 are atomic. New outbox sends wait for an in-flight snapshot to finish, preventing a newly
 settled charge from appearing in both the snapshot balance and pending debits.
 
@@ -69,7 +69,8 @@ charge. The account must be upgraded before deploying that setting. See
 
 Use a staging database and test account first. Production requires the existing billing
 schema/functions plus [`20261027_edge_admission.sql`](migrations/20261027_edge_admission.sql)
-and [`20261028_edge_snapshots.sql`](migrations/20261028_edge_snapshots.sql), in that order.
+[`20261028_edge_snapshots.sql`](migrations/20261028_edge_snapshots.sql) and
+[`20261211_deepseek_for_all_accounts.sql`](migrations/20261211_deepseek_for_all_accounts.sql), in that order.
 Apply as the billing-table owner. This adds private tables/functions and revocation
 triggers, without replacing the billing tables. The Worker role needs private-schema
 usage, private-table SELECT/INSERT/UPDATE/DELETE, private-function execution, and the

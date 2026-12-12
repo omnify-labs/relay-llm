@@ -211,7 +211,6 @@ describe('actual Worker routes', () => {
   });
   it.each([
     ['budget_exceeded', 402],
-    ['paid_required', 403],
     ['missing_budget', 403],
   ])('rejects %s before provider access', async (reason, status) => {
     services.authorize.mockResolvedValue(String(reason));
