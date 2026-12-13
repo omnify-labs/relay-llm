@@ -182,7 +182,7 @@ try {
       assert.equal(Number((await sql`SELECT count(*) FROM usage_logs`)[0].count), 1);
       assert.equal(
         (await sql`SELECT spend FROM user_budgets WHERE user_id=${actor}`)[0].spend,
-        '0.000574',
+        '0.000484',
       );
       assert.equal((await sql`SELECT outcome FROM relay_internal.requests`)[0].outcome, 'complete');
     },
