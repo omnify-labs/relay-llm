@@ -8,7 +8,9 @@ model or another Google endpoint remains rejected by the managed allowlist.
 ## Boundaries
 
 - JWT verification, region policy, per-run budget checks and request IDs remain in
-  the existing ingress. BYOK calls made directly to a provider are outside this route.
+  the existing ingress. Translation validates inputs after authentication and before
+  budget admission, so malformed input cannot claim a concurrent-run slot. BYOK calls
+  made directly to a provider are outside this route.
 - The Gemini-to-DeepSeek request adapter handles system instructions, text, inline
   screenshots, function declarations, parallel function calls/results and tool-result
   screenshots. It matches tool calls by ID, or by ordered name when old Google clients
@@ -21,6 +23,11 @@ model or another Google endpoint remains rejected by the managed allowlist.
 - SSE conversion emits reasoning/text incrementally and full function-call arguments
   once complete. Truncated/invalid events fail instead of inventing successful output.
   Cancellation aborts DeepSeek. Neither conversion nor upstream errors retry a model call.
+- Mid-stream failures close the stream with an error; the Google SDK reports its
+  failed read rather than seeing a fabricated STOP. Actual completed DeepSeek usage
+  remains billable if later client decoding fails. Interrupted calls without terminal
+  usage remain unresolved under the existing policy; the adapter never invents zero
+  usage or automatically replays the task.
 - Responses retain the requested legacy model ID for client history continuity.
   Actual usage is read once from the unmodified DeepSeek branch, including cache hits
   and completion tokens (which already contain reasoning). The existing price override,

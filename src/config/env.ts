@@ -38,19 +38,19 @@ export function loadEnv(): Env {
   };
 
   return {
-    PORT: parseInt(process.env.PORT || "8080", 10),
-    LOG_LEVEL: process.env.LOG_LEVEL || "info",
+    PORT: parseInt(process.env.PORT || '8080', 10),
+    LOG_LEVEL: process.env.LOG_LEVEL || 'info',
 
-    OPENAI_API_KEY: required("OPENAI_API_KEY"),
-    ANTHROPIC_API_KEY: required("ANTHROPIC_API_KEY"),
-    GOOGLE_API_KEY: required("GOOGLE_API_KEY"),
-    DEEPSEEK_API_KEY: required("DEEPSEEK_API_KEY"),
-    GOOGLE_DEEPSEEK_USERS: process.env.GOOGLE_DEEPSEEK_USERS || "",
+    OPENAI_API_KEY: required('OPENAI_API_KEY'),
+    ANTHROPIC_API_KEY: required('ANTHROPIC_API_KEY'),
+    GOOGLE_API_KEY: required('GOOGLE_API_KEY'),
+    DEEPSEEK_API_KEY: required('DEEPSEEK_API_KEY'),
+    GOOGLE_DEEPSEEK_USERS: process.env.GOOGLE_DEEPSEEK_USERS || '',
 
-    JWT_SECRET: required("JWT_SECRET"),
+    JWT_SECRET: required('JWT_SECRET'),
 
     DATABASE_URL: process.env.DATABASE_URL || null,
 
-    RELAY_ADMIN_SECRET: required("RELAY_ADMIN_SECRET"),
+    RELAY_ADMIN_SECRET: required('RELAY_ADMIN_SECRET'),
   };
 }

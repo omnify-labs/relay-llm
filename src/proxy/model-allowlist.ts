@@ -7,17 +7,14 @@
  * it reaches a provider or touches the budget.
  */
 
-import type { MiddlewareHandler } from "hono";
-import type { ProviderName } from "./providers.js";
-import {
-  compatibilityEnabled,
-  legacyGoogleOperation,
-} from "./google-deepseek/index.js";
+import type { MiddlewareHandler } from 'hono';
+import type { ProviderName } from './providers.js';
+import { compatibilityEnabled, legacyGoogleOperation } from './google-deepseek/index.js';
 
 /** Gemini models in Dassi's managed lineup. */
 export const MANAGED_GOOGLE_MODELS: ReadonlySet<string> = new Set([
-  "gemini-3.8-flash",
-  "gemini-3.5-flash-lite",
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
 ]);
 
 /** The methods pi-ai's Google client calls: `models.generateContent[Stream]`. */
@@ -32,12 +29,9 @@ const GOOGLE_GENERATE_PATH =
  * @param provider - Relay route the request arrived on.
  * @param path - Request path, including the `/v1/<provider>` prefix.
  */
-export function isManagedModelRequest(
-  provider: ProviderName,
-  path: string,
-): boolean {
-  if (provider === "deepseek") return true;
-  if (provider !== "google") return false;
+export function isManagedModelRequest(provider: ProviderName, path: string): boolean {
+  if (provider === 'deepseek') return true;
+  if (provider !== 'google') return false;
   const model = GOOGLE_GENERATE_PATH.exec(path)?.[1];
   return model !== undefined && MANAGED_GOOGLE_MODELS.has(model);
 }
@@ -50,22 +44,19 @@ export function isManagedModelRequest(
  */
 export function modelAllowlistMiddleware(
   provider: ProviderName,
-  googleDeepSeekUsers = "",
+  googleDeepSeekUsers = '',
 ): MiddlewareHandler {
   return async (c, next) => {
     const legacy =
-      provider === "google" &&
-      compatibilityEnabled(googleDeepSeekUsers, c.get("userId") as string) &&
+      provider === 'google' &&
+      compatibilityEnabled(googleDeepSeekUsers, c.get('userId') as string) &&
       legacyGoogleOperation(c.req.path);
     if (!legacy && !isManagedModelRequest(provider, c.req.path)) {
-      console.warn("[Relay] Rejected non-managed model request", {
+      console.warn('[Relay] Rejected non-managed model request', {
         provider,
         path: c.req.path,
       });
-      return c.json(
-        { error: "This model is not available through Dassi." },
-        403,
-      );
+      return c.json({ error: 'This model is not available through Dassi.' }, 403);
     }
     await next();
   };
