@@ -163,7 +163,7 @@ Dassi's `20261001000200_workspace_member_caps.sql` before deploying.
 
 Usage accounting reads `prompt_cache_hit_tokens` for cache discounts and bills
 `completion_tokens` once, including reasoning. Dassi Pro uses a fixed managed
-tariff: $1.50/M uncached input, $0.006/M cached input, $1.20/M output. Off-peak
+tariff: $1.20/M uncached input, $0.006/M cached input, $1.20/M output. Off-peak
 provider discounts are not passed through. The tariff is explicit in
 `src/billing/litellm-pricing.ts` and survives provider price-table syncs.
 

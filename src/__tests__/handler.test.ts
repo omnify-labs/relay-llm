@@ -67,7 +67,7 @@ describe('DeepSeek managed requests', () => {
     expect(response.headers.get('Authorization')).toBeNull();
     await vi.waitFor(() => expect(recordUsage).toHaveBeenCalledOnce());
     expect(recordUsage).toHaveBeenCalledWith(expect.objectContaining({
-      userId: 'test-user', costMicroUsd: 574,
+      userId: 'test-user', costMicroUsd: 484,
       provider: 'deepseek', model: 'deepseek-flash', inputTokens: 1000,
       outputTokens: 100, cachedInputTokens: 700, cacheCreationTokens: 0,
     }));
@@ -90,7 +90,7 @@ describe('DeepSeek managed requests', () => {
     expect(response.status).toBe(200);
     expect(await response.text()).toBe(responseBody);
     await vi.waitFor(() => expect(recordUsage).toHaveBeenCalledOnce());
-    expect(recordUsage).toHaveBeenCalledWith(expect.objectContaining({ costMicroUsd: 574 }));
+    expect(recordUsage).toHaveBeenCalledWith(expect.objectContaining({ costMicroUsd: 484 }));
   });
 
   it('rejects missing authentication before accessing the upstream', async () => {

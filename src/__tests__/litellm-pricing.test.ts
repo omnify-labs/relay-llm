@@ -8,10 +8,10 @@ describe('litellm-pricing', () => {
   it('bills Dassi Pro at the managed tariff, including cache discounts', () => {
     expect(SERVED_MODELS).toContain('deepseek-flash');
     expect(PRICING['deepseek-flash']).toMatchObject({
-      inputPerMillion: 1.5,
+      inputPerMillion: 1.2,
       outputPerMillion: 1.2,
       cachedInputPerMillion: 0.006,
-      inputMicro: 1_500_000n,
+      inputMicro: 1_200_000n,
       outputMicro: 1_200_000n,
       cachedInputMicro: 6_000n,
     });

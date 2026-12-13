@@ -83,7 +83,7 @@ const PRICE_OVERRIDES: Record<string, LiteLLMEntry> = {
   'deepseek-flash': {
     litellm_provider: 'deepseek',
     mode: 'chat',
-    input_cost_per_token: 1.5 / M,
+    input_cost_per_token: 1.2 / M,
     output_cost_per_token: 1.2 / M,
     cache_read_input_token_cost: 0.006 / M,
   },
