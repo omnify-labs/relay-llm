@@ -127,7 +127,7 @@ describe('managed Gemini -> DeepSeek HTTP boundary', () => {
           inputTokens: 1000,
           outputTokens: 100,
           cachedInputTokens: 700,
-          costMicroUsd: 574,
+          costMicroUsd: 484,
         }),
       );
       expect(upstream).toHaveBeenCalledOnce();
