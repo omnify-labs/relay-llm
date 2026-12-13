@@ -24,6 +24,15 @@ not approval to change the production immediate-revocation policy described belo
 ## Core Development Philosophy
 
 ### Zero Format Translation (Sacred Rule)
+
+**Approved exception (2026-12-13):** `src/proxy/google-deepseek/` translates the
+explicit legacy Dassi Gemini generation routes to DeepSeek Flash. The user approved
+this server-only migration so installed clients need no update. It is opt-in through
+`GOOGLE_DEEPSEEK_USERS` (pilot UUIDs or `*`). Authentication and budget admission
+remain upstream of translation; billing observes original DeepSeek bytes and records
+the actual provider/model. All other native routes retain the rules below. Do not
+extend this exception to arbitrary providers or log translated content.
+
 - **NEVER parse, modify, or reconstruct request bodies.** The proxy forwards raw bytes to the upstream provider.
 - **NEVER parse, modify, or reconstruct response bodies.** Stream responses byte-for-byte back to the client.
 - The ONLY place we read response content is for **async token usage extraction** — and this is done on a tee'd copy, never on the client stream.

@@ -181,6 +181,23 @@ before customer activation.
 
 ## Quick Start
 
+### Server-only migration of installed Dassi Flash / Pro clients
+
+Legacy managed Gemini generation requests can use DeepSeek Flash without an extension
+update. Set `GOOGLE_DEEPSEEK_USERS` to a comma-separated list of pilot user UUIDs, then
+`*` after validation. Empty disables the adapter. Native Dassi Pro already uses
+DeepSeek and keeps its existing path. The adapter preserves legacy model IDs on the
+client-facing response for conversation replay; billing reads the original provider
+response and records `deepseek` / `deepseek-flash` using the existing tariff.
+
+This is a deliberately isolated exception to native byte-preserving forwarding, not
+a general-purpose provider translator. Text, images, function tools, streamed output
+and tool-result history are supported. Unsupported content (including provider-hosted
+file/cache references and non-function tools) returns an explicit error. Upstream
+errors never trigger a Google fallback or automatic LLM retry. The request body is
+bounded to 32 MiB; each streamed event and pending tool arguments to 1 MiB. No request
+or response content is logged. See [rollout and verification](docs/managed-deepseek-compat.md).
+
 ```bash
 git clone https://github.com/your-org/relay-llm.git
 cd relay-llm
