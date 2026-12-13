@@ -8,6 +8,7 @@ import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import { serve } from '@hono/node-server';
 import { proxyHandler } from './proxy/handler.js';
+import { googleDeepSeekMiddleware } from './proxy/google-deepseek/index.js';
 import { authMiddleware } from './auth/jwt.js';
 import { modelAllowlistMiddleware } from './proxy/model-allowlist.js';
 import { adminAuthMiddleware } from './admin/middleware.js';
@@ -18,6 +19,7 @@ import { runRoutes } from './billing/run-routes.js';
 import { loadEnv } from './config/env.js';
 
 const env = loadEnv();
+const googleDeepSeek = { users: env.GOOGLE_DEEPSEEK_USERS, apiKey: env.DEEPSEEK_API_KEY };
 const app = new Hono();
 
 // Global middleware
@@ -40,10 +42,37 @@ app.use('/v1/runs/*', authMiddleware);
 app.route('/', runRoutes);
 
 // LLM proxy routes — JWT auth + budget check + passthrough
-app.all('/v1/openai/*', authMiddleware, modelAllowlistMiddleware('openai'), budgetMiddleware, proxyHandler('openai'));
-app.all('/v1/anthropic/*', authMiddleware, modelAllowlistMiddleware('anthropic'), budgetMiddleware, proxyHandler('anthropic'));
-app.all('/v1/google/*', authMiddleware, modelAllowlistMiddleware('google'), budgetMiddleware, proxyHandler('google'));
-app.all('/v1/deepseek/*', authMiddleware, modelAllowlistMiddleware('deepseek'), budgetMiddleware, proxyHandler('deepseek'));
+app.all(
+  '/v1/openai/*',
+  authMiddleware,
+  modelAllowlistMiddleware('openai'),
+  budgetMiddleware,
+  proxyHandler('openai'),
+);
+app.all(
+  '/v1/anthropic/*',
+  authMiddleware,
+  modelAllowlistMiddleware('anthropic'),
+  budgetMiddleware,
+  proxyHandler('anthropic'),
+);
+app.all(
+  '/v1/google/*',
+  authMiddleware,
+  modelAllowlistMiddleware('google', env.GOOGLE_DEEPSEEK_USERS),
+  googleDeepSeekMiddleware(googleDeepSeek),
+  budgetMiddleware,
+  proxyHandler('google', {
+    googleDeepSeek,
+  }),
+);
+app.all(
+  '/v1/deepseek/*',
+  authMiddleware,
+  modelAllowlistMiddleware('deepseek'),
+  budgetMiddleware,
+  proxyHandler('deepseek'),
+);
 
 // 404 for everything else
 app.notFound((c) => c.json({ error: 'Not found' }, 404));

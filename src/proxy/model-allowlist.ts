@@ -9,6 +9,7 @@
 
 import type { MiddlewareHandler } from 'hono';
 import type { ProviderName } from './providers.js';
+import { compatibilityEnabled, legacyGoogleOperation } from './google-deepseek/index.js';
 
 /** Gemini models in Dassi's managed lineup. */
 export const MANAGED_GOOGLE_MODELS: ReadonlySet<string> = new Set([
@@ -17,7 +18,8 @@ export const MANAGED_GOOGLE_MODELS: ReadonlySet<string> = new Set([
 ]);
 
 /** The methods pi-ai's Google client calls: `models.generateContent[Stream]`. */
-const GOOGLE_GENERATE_PATH = /^\/v1\/google\/v1beta\/models\/([^/:]+):(?:generateContent|streamGenerateContent)$/;
+const GOOGLE_GENERATE_PATH =
+  /^\/v1\/google\/v1beta\/models\/([^/:]+):(?:generateContent|streamGenerateContent)$/;
 
 /**
  * Decide whether a request path targets a managed model.
@@ -40,10 +42,20 @@ export function isManagedModelRequest(provider: ProviderName, path: string): boo
  *
  * @param provider - Relay route this middleware guards.
  */
-export function modelAllowlistMiddleware(provider: ProviderName): MiddlewareHandler {
+export function modelAllowlistMiddleware(
+  provider: ProviderName,
+  googleDeepSeekUsers = '',
+): MiddlewareHandler {
   return async (c, next) => {
-    if (!isManagedModelRequest(provider, c.req.path)) {
-      console.warn('[Relay] Rejected non-managed model request', { provider, path: c.req.path });
+    const legacy =
+      provider === 'google' &&
+      compatibilityEnabled(googleDeepSeekUsers, c.get('userId') as string) &&
+      legacyGoogleOperation(c.req.path);
+    if (!legacy && !isManagedModelRequest(provider, c.req.path)) {
+      console.warn('[Relay] Rejected non-managed model request', {
+        provider,
+        path: c.req.path,
+      });
       return c.json({ error: 'This model is not available through Dassi.' }, 403);
     }
     await next();

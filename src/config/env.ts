@@ -12,6 +12,7 @@ export interface Env {
   ANTHROPIC_API_KEY: string;
   GOOGLE_API_KEY: string;
   DEEPSEEK_API_KEY: string;
+  GOOGLE_DEEPSEEK_USERS: string;
 
   // JWT validation (any HS256 secret — works with Supabase, Auth0, Firebase, etc.)
   JWT_SECRET: string;
@@ -44,6 +45,7 @@ export function loadEnv(): Env {
     ANTHROPIC_API_KEY: required('ANTHROPIC_API_KEY'),
     GOOGLE_API_KEY: required('GOOGLE_API_KEY'),
     DEEPSEEK_API_KEY: required('DEEPSEEK_API_KEY'),
+    GOOGLE_DEEPSEEK_USERS: process.env.GOOGLE_DEEPSEEK_USERS || '',
 
     JWT_SECRET: required('JWT_SECRET'),
 

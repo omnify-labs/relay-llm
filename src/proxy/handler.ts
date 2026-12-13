@@ -3,6 +3,14 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { PROVIDERS, type ProviderName } from './providers.js';
 import { logUsage, type UsageRecord } from '../billing/usage.js';
 import { parseUsageFromBody, SseUsageReader, type ParsedUsage } from './usage.js';
+import {
+  compatibilityEnabled,
+  compatibilityRequest,
+  compatibilityResponse,
+  compatibilityInputError,
+  legacyGoogleOperation,
+  type GoogleDeepSeekConfig,
+} from './google-deepseek/index.js';
 export { parseUsageFromBody, parseUsageFromSSE } from './usage.js';
 
 export interface UsageObservation {
@@ -17,6 +25,7 @@ export interface UsageObservation {
 
 export interface ProxyOptions {
   apiKey?: string;
+  googleDeepSeek?: GoogleDeepSeekConfig;
   /** Native Gemini on Google Cloud; only the URL and authentication change. */
   googleCloud?: { project: string; accessToken: string };
   requestId?: string;
@@ -127,6 +136,7 @@ function clientResponse(
           reader.releaseLock();
         } else controller.enqueue(value);
       } catch (error) {
+        abort.abort();
         controller.error(error);
         reader.releaseLock();
       }
@@ -145,8 +155,17 @@ export function proxyHandler(
 ): MiddlewareHandler {
   return async (c) => {
     const requestId = options.requestId ?? crypto.randomUUID();
-    const apiKey = options.apiKey ?? process.env[PROVIDERS[provider].apiKeyEnvVar];
-    const googleCloud = options.googleCloud;
+    const operation =
+      provider === 'google' &&
+      compatibilityEnabled(options.googleDeepSeek?.users, c.get('userId') as string)
+        ? legacyGoogleOperation(c.req.path)
+        : null;
+    if (operation && c.req.method !== 'POST') return c.json({ error: 'Method not allowed' }, 405);
+    const actualProvider = operation ? 'deepseek' : provider;
+    const apiKey = operation
+      ? options.googleDeepSeek?.apiKey
+      : (options.apiKey ?? process.env[PROVIDERS[provider].apiKeyEnvVar]);
+    const googleCloud = operation ? undefined : options.googleCloud;
     if (googleCloud) {
       if (
         provider !== 'google' ||
@@ -161,7 +180,23 @@ export function proxyHandler(
       )
         return c.json({ error: 'Unsupported provider endpoint' }, 404);
     } else if (!apiKey) return c.json({ error: 'Provider is not configured' }, 503);
-    const [url, headers] = upstreamRequest(c, provider, apiKey ?? '', googleCloud);
+    let [url, headers] = operation
+      ? [new URL('https://api.deepseek.com/chat/completions'), new Headers()]
+      : upstreamRequest(c, provider, apiKey ?? '', googleCloud);
+    let body: BodyInit | null = c.req.raw.body;
+    if (operation) {
+      try {
+        const prepared =
+          (c.get('googleDeepSeekRequest') as
+            | Awaited<ReturnType<typeof compatibilityRequest>>
+            | undefined) ?? (await compatibilityRequest(c.req.raw, apiKey!, operation.streaming));
+        url = prepared.url;
+        headers = prepared.headers;
+        body = prepared.body;
+      } catch (error) {
+        return compatibilityInputError(error);
+      }
+    }
     const abort = new AbortController();
     const signal = AbortSignal.any([c.req.raw.signal, abort.signal]);
     const startTime = Date.now();
@@ -169,7 +204,7 @@ export function proxyHandler(
       const init: RequestInit & { duplex: 'half' } = {
         method: c.req.method,
         headers,
-        body: c.req.raw.body,
+        body,
         duplex: 'half',
         signal,
         redirect: 'manual',
@@ -194,6 +229,25 @@ export function proxyHandler(
       responseHeaders.set('cache-control', 'no-store, no-transform');
       // Provider errors are delivered unchanged and never treated as billable output.
       if (!upstream.ok || !upstream.body) {
+        if (operation) {
+          void upstream.body?.cancel();
+          return Response.json(
+            {
+              error: {
+                code: upstream.status,
+                status: upstream.status === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE',
+                message: `DeepSeek request failed (HTTP ${upstream.status})`,
+              },
+            },
+            {
+              status: upstream.status,
+              headers: {
+                'x-relay-request-id': requestId,
+                'cache-control': 'no-store',
+              },
+            },
+          );
+        }
         return new Response(upstream.body, {
           status: upstream.status,
           headers: responseHeaders,
@@ -206,7 +260,7 @@ export function proxyHandler(
         {
           requestId,
           userId: c.get('userId') as string,
-          provider,
+          provider: actualProvider,
           statusCode: upstream.status,
           latencyMs: Date.now() - startTime,
         },
@@ -215,15 +269,28 @@ export function proxyHandler(
         console.error(`[Relay] Usage delivery failed request=${requestId}`);
       });
       options.waitUntil?.(observation);
-      return new Response(clientResponse(clientStream, abort), {
+      const responseStream = operation
+        ? await compatibilityResponse(clientStream, operation.model, operation.streaming)
+        : clientStream;
+      if (operation) {
+        responseHeaders.set(
+          'content-type',
+          operation.streaming ? 'text/event-stream; charset=utf-8' : 'application/json',
+        );
+        for (const name of ['content-length', 'content-encoding', 'etag'])
+          responseHeaders.delete(name);
+      }
+      return new Response(clientResponse(responseStream, abort), {
         status: upstream.status,
         headers: responseHeaders,
       });
     } catch {
+      const canceled = signal.aborted;
+      abort.abort();
       // Fetch errors can contain the provider URL and its Google API key.
       return c.json(
         {
-          error: signal.aborted ? 'Request canceled' : 'Upstream request failed',
+          error: canceled ? 'Request canceled' : 'Upstream request failed',
         },
         502,
       );
