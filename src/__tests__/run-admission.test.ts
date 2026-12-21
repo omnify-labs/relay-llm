@@ -204,11 +204,13 @@ describe('run-admission — cap, revoke, sweep', () => {
 });
 
 describe('run-admission — overrun allowance', () => {
-  it('returns the allowance a run was admitted with, and null when not admitted', () => {
+  it('returns the allowance a run was admitted with, none when unspecified, and null when not admitted', () => {
     admitRun('u', 'trial', 0, 2);
-    admitRun('u', 'paid', 0);
+    admitRun('u', 'paid', 0, 10);
+    admitRun('u', 'bare', 0);
     expect(admittedOverrunUsd('u', 'trial', 1)).toBe(2);
-    expect(admittedOverrunUsd('u', 'paid', 1)).toBe(Infinity);
+    expect(admittedOverrunUsd('u', 'paid', 1)).toBe(10);
+    expect(admittedOverrunUsd('u', 'bare', 1)).toBe(0);
     expect(admittedOverrunUsd('u', 'unknown', 1)).toBeNull();
   });
 

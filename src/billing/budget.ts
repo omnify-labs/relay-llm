@@ -1,8 +1,9 @@
 /**
  * Budget enforcement middleware.
- * A run is budget-gated at its first call. Once admitted it may finish: a paid run is
- * never re-checked, and a free/trial run is re-checked against budget plus a bounded
- * allowance. Requests with no X-Dassi-Run-Id header keep the legacy per-call behavior.
+ * A run is budget-gated at its first call. Once admitted it may finish: every later call
+ * is re-checked against budget plus a bounded allowance, so the task that crosses the
+ * budget completes while a run that never ends cannot spend without limit. Requests with
+ * no X-Dassi-Run-Id header keep the legacy per-call behavior.
  *
  * Design: Fail closed — if the budget check fails (DB error), reject the request
  * to prevent runaway spend. This is intentional.
@@ -25,10 +26,9 @@ export { TRIAL_RUN_OVERRUN_USD } from './policy.js';
  * Budget check middleware.
  *
  * Gates a run's FIRST call on the user's spend vs budget, then admits the run so it can
- * finish: a paid run is never re-checked, and a free/trial run may spend up to
- * {@link TRIAL_RUN_OVERRUN_USD} past the budget before it is stopped. A new run is only
- * admitted while spend is under budget. Requests without an `X-Dassi-Run-Id` header keep
- * legacy per-call enforcement.
+ * finish: the account may go up to its plan's allowance ({@link runOverrunUsd}) past the
+ * budget before the run is stopped. A new run is only admitted while spend is under
+ * budget. Requests without an `X-Dassi-Run-Id` header keep legacy per-call enforcement.
  *
  * @param c - Hono context; requires `userId` set by auth, reads the `X-Dassi-Run-Id` header.
  * @param next - Downstream handler, invoked only when the request is allowed.
@@ -40,10 +40,6 @@ export const budgetMiddleware: MiddlewareHandler = async (c, next) => {
 
   try {
     const overrunUsd = runId ? admittedOverrunUsd(userId, runId) : null;
-    if (overrunUsd === Infinity) {
-      await next();
-      return;
-    }
 
     const budget = await getUserBudget(userId);
 

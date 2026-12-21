@@ -43,19 +43,19 @@ extend this exception to arbitrary providers or log translated content.
 - If usage logging fails → **request still succeeds** (log async, don't block)
 - Never sacrifice billing safety for availability. "Billing safety" means **fully
   accounted spend with the gate enforced at run boundaries** — not a hard per-call
-  ceiling, and (by product decision, below) not a per-run amount cap either.
+  ceiling: an admitted run may go past the budget by a bounded allowance (below).
 
 ### Budget is enforced per run, not per call
-- Budget is gated **once, at a run's first call** (identified by `X-Dassi-Run-Id`).
-  Once admitted, a run's later calls are forwarded **without re-checking budget**, so a
-  multi-step task is never cut off mid-flight when credit runs out. The "out of credit"
-  stop lands at the next run's first call, a clean task boundary.
+- A run is admitted **at its first call** (identified by `X-Dassi-Run-Id`), and only
+  while spend is under budget. Its later calls are re-checked against budget **plus an
+  allowance**, so a multi-step task is not cut off the moment credit runs out. The "out
+  of credit" stop lands at the next run's first call, a clean task boundary.
 - This is a **deliberate** trade-off, not a hole in the rule above. Spend is still
   recorded on **every** call (fully accounted, still fail-closed on a DB error). An
-  admitted **paid** run runs to **completion** — it is never cut off mid-run and has no
-  overspend *amount* cap; the gate lands on the **next** run. A **free/trial** account
-  (plan base ≤ $10) is admitted too, but its calls are re-checked against budget +
-  `TRIAL_RUN_OVERRUN_USD` ($2), so the crossing task can finish while a loop stops.
+  admitted **paid** run may take the account up to `PAID_RUN_OVERRUN_USD` ($10) past its
+  budget; a **free/trial** account (plan base ≤ $10) up to `TRIAL_RUN_OVERRUN_USD` ($2).
+  The allowance is on the account's total spend, so the crossing task can finish while a
+  run that never ends stops. The run id is client-chosen: no allowance may be unbounded.
   Exception: new Indian free grants with `india_50_strict` have zero overrun and
   stop mid-run at the next model call; active paid plans retain the paid policy.
 - A run stays admitted until it ends. Reclamation: the extension's explicit end signal
