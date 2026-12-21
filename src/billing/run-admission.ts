@@ -1,20 +1,21 @@
 /**
  * Run-scoped budget admission.
  *
- * Tracks admitted agent runs so `budgetMiddleware` can gate budget once at a run's first
- * call and then allow every subsequent call of that SAME run — so a multi-step task is
- * never cut off mid-run when spend crosses budget. The gate lands at a task boundary: the
- * NEXT run's first call is refused, not a call inside the current run.
+ * Tracks admitted agent runs so `budgetMiddleware` can gate budget at a run's first call
+ * and then let later calls of that SAME run go past the budget by the run's allowance — so
+ * a multi-step task is not cut off the moment spend crosses budget. The gate lands at a
+ * task boundary: the NEXT run's first call is refused, and the current run is stopped only
+ * once the allowance is spent.
  *
  * A run stays admitted until it ends. Two reclamation paths:
  *   - Primary: an explicit end signal (`endRun`) the extension sends when the agent run
  *     completes — the admission is dropped at once so the next run is gated immediately.
  *   - Backstop: a sliding IDLE window (ADMISSION_TTL_MS). Each admitted call refreshes it,
  *     and so does the extension's keepalive (`touchRun`) while a run is blocked on a
- *     human, so a run stays admitted as long as it is alive, however long or costly; the
- *     window only lapses after the run goes quiet (e.g. a browser crash that never sent
- *     the end signal). It is NOT a hard cap from admission — an active run is never cut
- *     off by it.
+ *     human, so a run stays admitted as long as it is alive, however long; the window
+ *     only lapses after the run goes quiet (e.g. a browser crash that never sent the end
+ *     signal). It is NOT a hard cap from admission — an active run is never cut off by
+ *     it. What bounds a run that never goes quiet is its allowance, not this window.
  *
  * TTL invariant: ADMISSION_TTL_MS must exceed the longest SILENT pause a live run can
  * have — one where neither a relay call nor a keepalive arrives. Human waits are covered
@@ -61,7 +62,7 @@ export { MAX_ADMITTED_RUNS_PER_USER } from './policy.js';
  */
 interface Admission {
   expiresAt: number;
-  /** USD the run may spend past the budget; Infinity = never re-checked (paid). */
+  /** USD the account may go past its budget while this run finishes. */
   overrunUsd: number;
 }
 
@@ -126,8 +127,8 @@ export function admittedOverrunUsd(userId: string, runId: string, now: number = 
 /**
  * Drop every admission for a user, effective immediately.
  *
- * Reason: an admitted run skips the budget check, so an admin zeroing a budget to halt
- * runaway spend would otherwise be silently defeated until the run ends or idles out. Call
+ * Reason: an admitted run may spend its allowance past the budget, so an admin zeroing a
+ * budget to halt runaway spend would otherwise be defeated by that amount. Call
  * this right after any admin write that revokes or reduces a budget, so the user's next
  * call is re-gated against the new value.
  *
@@ -187,14 +188,14 @@ export function endRun(userId: string, runId: string): void {
  * @param userId - The authenticated user.
  * @param runId - Run id from the X-Dassi-Run-Id header.
  * @param now - Injectable clock for tests.
- * @param overrunUsd - USD the run may spend past the budget before it is re-gated;
- *   Infinity (default) never re-checks it.
+ * @param overrunUsd - USD the account may go past its budget while this run finishes;
+ *   none by default.
  */
 export function admitRun(
   userId: string,
   runId: string,
   now: number = Date.now(),
-  overrunUsd: number = Infinity,
+  overrunUsd: number = 0,
 ): void {
   let runs = admitted.get(userId);
   if (!runs) {

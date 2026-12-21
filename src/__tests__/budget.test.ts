@@ -13,6 +13,7 @@ vi.mock('../db/queries.js', () => ({
 }));
 
 import { budgetMiddleware, TRIAL_RUN_OVERRUN_USD } from '../billing/budget.js';
+import { PAID_RUN_OVERRUN_USD } from '../billing/policy.js';
 import {
   admitRun,
   isRunAdmitted,
@@ -210,14 +211,12 @@ describe('budgetMiddleware — per-run admission', () => {
     expect(isRunAdmitted('user-42', 'run-refused')).toBe(false);
   });
 
-  it('bypasses the budget query for an already-admitted in-flight run', async () => {
-    // Pre-admit the run; even though spend >= budget, the in-flight call must pass.
-    admitRun('user-42', 'run-1');
+  it('lets an already-admitted in-flight run pass its budget within its allowance', async () => {
+    admitRun('user-42', 'run-1', Date.now(), PAID_RUN_OVERRUN_USD);
+    mockGetUserBudget.mockResolvedValueOnce({ budget: 10, spend: 15, planBase: 50 });
     const app = buildTestApp();
     const res = await app.request('/test', { headers: { 'X-Dassi-Run-Id': 'run-1' } });
     expect(res.status).toBe(200);
-    // The core guarantee: no budget check happened for the in-flight call.
-    expect(mockGetUserBudget).not.toHaveBeenCalled();
   });
 
   it('blocks a NEW run at its first call when spend is exhausted', async () => {
@@ -277,7 +276,7 @@ describe('budgetMiddleware — free/trial bounded overrun', () => {
     expect(isRunAdmitted('user-42', 'second-run')).toBe(false);
   });
 
-  it('treats a plan base exactly at the ceiling as trial: bounded, not unlimited', async () => {
+  it('treats a plan base exactly at the ceiling as trial: the two-dollar allowance, not the paid one', async () => {
     const app = buildTestApp();
     mockGetUserBudget.mockResolvedValueOnce({ budget: 10, spend: 0, planBase: 10, memberBlocked: false });
     await call(app, 'edge-run');
@@ -285,11 +284,79 @@ describe('budgetMiddleware — free/trial bounded overrun', () => {
     expect((await call(app, 'edge-run')).status).toBe(402);
   });
 
-  it('a paid run keeps the unlimited grace: admitted, then never re-checked', async () => {
+});
+
+/**
+ * Paid tier (plan base > ceiling): the same bounded rule with a larger allowance. The run
+ * id is client-chosen, so an allowance with no ceiling would let one id spend forever.
+ */
+describe('budgetMiddleware — paid bounded overrun', () => {
+  const paid = (spend: number, memberBlocked = false) => ({ budget: 200, spend, planBase: 200, memberBlocked });
+  const call = (app: Hono, runId: string) => app.request('/test', { headers: { 'X-Dassi-Run-Id': runId } });
+
+  it('lets the paid run that crosses its budget keep going within the allowance', async () => {
     const app = buildTestApp();
-    mockGetUserBudget.mockResolvedValueOnce({ budget: 200, spend: 10, planBase: 200, memberBlocked: false });
+    mockGetUserBudget.mockResolvedValueOnce(paid(199));
     expect((await call(app, 'paid-run')).status).toBe(200);
+    mockGetUserBudget.mockResolvedValueOnce(paid(200 + PAID_RUN_OVERRUN_USD - 0.01));
     expect((await call(app, 'paid-run')).status).toBe(200);
-    expect(mockGetUserBudget).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the same paid run once total spend reaches budget + allowance', async () => {
+    const app = buildTestApp();
+    mockGetUserBudget.mockResolvedValueOnce(paid(199));
+    await call(app, 'paid-run');
+    mockGetUserBudget.mockResolvedValueOnce(paid(200 + PAID_RUN_OVERRUN_USD));
+    const stopped = await call(app, 'paid-run');
+    expect(stopped.status).toBe(402);
+    expect(await stopped.json()).toEqual({ error: 'Budget exceeded' });
+  });
+
+  it('re-checks every call of an admitted paid run against the database', async () => {
+    const app = buildTestApp();
+    mockGetUserBudget.mockResolvedValue(paid(10));
+    await call(app, 'paid-run');
+    await call(app, 'paid-run');
+    expect(mockGetUserBudget).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses a NEW paid run while over budget, even with another run still in its allowance', async () => {
+    const app = buildTestApp();
+    mockGetUserBudget.mockResolvedValueOnce(paid(199));
+    await call(app, 'first-run');
+    mockGetUserBudget.mockResolvedValueOnce(paid(205));
+    expect((await call(app, 'second-run')).status).toBe(402);
+    expect(isRunAdmitted('user-42', 'second-run')).toBe(false);
+  });
+
+  it('gives a plan base just above the ceiling the paid allowance', async () => {
+    const app = buildTestApp();
+    mockGetUserBudget.mockResolvedValueOnce({ budget: 12, spend: 0, planBase: 12, memberBlocked: false });
+    await call(app, 'edge-run');
+    mockGetUserBudget.mockResolvedValueOnce({ budget: 12, spend: 12 + TRIAL_RUN_OVERRUN_USD, planBase: 12, memberBlocked: false });
+    expect((await call(app, 'edge-run')).status).toBe(200);
+  });
+
+  it('stops an admitted paid run when its member limit is reached', async () => {
+    const app = buildTestApp();
+    mockGetUserBudget.mockResolvedValueOnce(paid(10));
+    await call(app, 'member-run');
+    mockGetUserBudget.mockResolvedValueOnce(paid(11, true));
+    const stopped = await call(app, 'member-run');
+    expect(stopped.status).toBe(402);
+    expect(await stopped.json()).toEqual({ error: 'Member limit reached' });
+  });
+
+  it('fails closed when the balance cannot be read during a paid task', async () => {
+    const app = buildTestApp();
+    mockGetUserBudget.mockResolvedValueOnce(paid(10));
+    await call(app, 'paid-run');
+    mockGetUserBudget.mockRejectedValueOnce(new Error('database unavailable'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await call(app, 'paid-run')).status).toBe(503);
+    } finally {
+      log.mockRestore();
+    }
   });
 });

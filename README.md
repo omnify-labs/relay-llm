@@ -285,19 +285,19 @@ lineup (`get-available-models`) requires adding it to `MANAGED_GOOGLE_MODELS` in
 Budget is gated **once per agent run**, not on every LLM call. A run is identified by
 the `X-Dassi-Run-Id` header; the first call carrying a new run id is checked against
 the user's spend, and if there is budget left the run is *admitted* — its remaining
-calls skip the budget check, even as spend crosses the limit.
+calls may take the account past the limit by a bounded allowance.
 
-This exists so a multi-step task is never cut off half-finished. Per-call enforcement
+This exists so a multi-step task is not cut off the moment credit runs out. Per-call enforcement
 meant a user whose credit ran out mid-task got a 402 on the next call and lost the
 run's partial work. Now the "out of credit" stop lands at a **task boundary**: the
 *next* run's first call is refused, before any visible work.
 
-A **paid** run continues to completion regardless of how much it spends. A **free/trial**
-run (plan base ≤ $10) may overshoot by at most `TRIAL_RUN_OVERRUN_USD` ($2, 200 credits):
-every one of its calls is re-checked against budget + $2, so the crossing task usually
-finishes while a runaway loop still stops. The ceiling is on the account's total spend, so
-concurrent trial runs share it. Spend is recorded on every call, and only the *following*
-run is refused once spend reaches the budget.
+Every call of an admitted run is re-checked against budget plus an allowance, so the
+crossing task usually finishes while a run that never ends still stops. A **paid** run
+(plan base > $10) may overshoot by at most `PAID_RUN_OVERRUN_USD` ($10); a **free/trial**
+run (plan base ≤ $10) by at most `TRIAL_RUN_OVERRUN_USD` ($2, 200 credits). The ceiling is
+on the account's total spend, so concurrent runs share it. Spend is recorded on every call,
+and a *new* run is refused once spend reaches the budget.
 
 A run stays admitted until it ends. Two reclamation paths:
 
@@ -310,7 +310,7 @@ A run stays admitted until it ends. Two reclamation paths:
   admits — so it cannot bypass the gate.
 - **Idle window (backstop).** `RUN_ADMISSION_TTL_MS` (default 30 min) is a *sliding*
   window refreshed on every admitted call and every keepalive — so a live run is never
-  cut off, however long or costly. It lapses only after a run goes quiet (e.g. a browser
+  cut off by the window, however long. It lapses only after a run goes quiet (e.g. a browser
   crash that never sent the end signal). **Invariant:** it must exceed the longest
   *silent* pause of a live run — one tool call (5-min proxy-tool/REPL budget) plus a
   streamed reply. Never run it near 5 min in production: that re-gates runs mid-task.
@@ -323,9 +323,10 @@ Other bounds:
   `DELETE /users/:user_id` drop the user's admissions, so lowering or zeroing a budget
   takes effect on the user's very next call.
 
-Paid runs have no overspend *amount* cap: an admitted paid run may finish over budget by
-whatever it spends before it ends. Free/trial accounts are capped at budget +
-`TRIAL_RUN_OVERRUN_USD`, because free signups are cheap to mass-produce.
+Paid accounts are capped at budget + `PAID_RUN_OVERRUN_USD`: the run id is
+client-supplied, so without a cap one id reused forever would spend without limit.
+Free/trial accounts are capped at budget + `TRIAL_RUN_OVERRUN_USD`, because free signups
+are cheap to mass-produce.
 
 Requests **without** an `X-Dassi-Run-Id` header keep per-call enforcement unchanged, so
 older clients are unaffected.

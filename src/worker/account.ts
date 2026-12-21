@@ -180,24 +180,23 @@ export class AccountGate extends DurableObject<AccountEnv> {
             }>('SELECT overrun FROM runs WHERE user_id=? AND run_id=?', input.userId, input.runId)
             .toArray()[0]
         : undefined;
-      if (actor.strictFreeBudget || !run || run.overrun !== null) {
-        const pending = this.ctx.storage.sql
-          .exec<{
-            total: number;
-            member: number;
-          }>(
-            'SELECT coalesce(sum(cost),0) AS total, coalesce(sum(CASE WHEN user_id=? THEN cost ELSE 0 END),0) AS member FROM requests WHERE included=0',
-            input.userId,
-          )
-          .one();
-        if (
-          value.spend + pending.total >=
-          value.budget! + (actor.strictFreeBudget ? 0 : (run?.overrun ?? 0))
+      const pending = this.ctx.storage.sql
+        .exec<{
+          total: number;
+          member: number;
+        }>(
+          'SELECT coalesce(sum(cost),0) AS total, coalesce(sum(CASE WHEN user_id=? THEN cost ELSE 0 END),0) AS member FROM requests WHERE included=0',
+          input.userId,
         )
-          return 'budget_exceeded';
-        if (actor.memberLimit !== null && actor.memberSpend + pending.member >= actor.memberLimit)
-          return 'member_limit';
-      }
+        .one();
+      // Reason: runs admitted before paid plans had an allowance stored NULL; they get none.
+      if (
+        value.spend + pending.total >=
+        value.budget! + (actor.strictFreeBudget ? 0 : (run?.overrun ?? 0))
+      )
+        return 'budget_exceeded';
+      if (actor.memberLimit !== null && actor.memberSpend + pending.member >= actor.memberLimit)
+        return 'member_limit';
       if (input.runId) {
         const count = this.ctx.storage.sql
           .exec<{
@@ -210,7 +209,7 @@ export class AccountGate extends DurableObject<AccountEnv> {
             input.userId,
             input.runId,
             now + DEFAULT_ADMISSION_TTL_MS,
-            Number.isFinite(allowance) ? allowance * 1e6 : null,
+            allowance * 1e6,
           );
       }
       this.ctx.storage.sql.exec(

@@ -132,11 +132,11 @@ it('defers new queue charges until an in-flight snapshot finishes', async () => 
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
 });
 
-it('paid runs continue while local usage immediately blocks the next run, without double debits', async () => {
-  value.budget = 1;
+it('paid runs continue within their allowance while local usage immediately blocks the next run, without double debits', async () => {
   const input = request();
-  expect(await stub.authorize(input)).toBe('allowed');
   const event = observation(input);
+  value.budget = database.observationCost(event) - 1_000_000;
+  expect(await stub.authorize(input)).toBe('allowed');
   await stub.observe(event);
   await stub.observe(event);
   expect(await stub.authorize(request())).toBe('allowed');
@@ -147,6 +147,19 @@ it('paid runs continue while local usage immediately blocks the next run, withou
       state.storage.sql.exec('SELECT sum(cost) AS cost FROM requests').one().cost,
   );
   expect(cost).toBe(database.observationCost(event));
+});
+
+it('paid runs may finish ten dollars past credit, then stop on the same run id', async () => {
+  value.budget = 50_000_000;
+  value.spend = 49_000_000;
+  expect(await stub.authorize(request())).toBe('allowed');
+  value.spend = 59_999_999;
+  await runDurableObjectAlarm(stub);
+  expect(await stub.authorize(request())).toBe('allowed');
+  expect(await stub.authorize(request('next'))).toBe('budget_exceeded');
+  value.spend = 60_000_000;
+  await runDurableObjectAlarm(stub);
+  expect(await stub.authorize(request())).toBe('budget_exceeded');
 });
 
 it('trial runs share the bounded two-dollar overrun, including concurrent workspace members', async () => {

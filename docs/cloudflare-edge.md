@@ -44,8 +44,8 @@ account object. See [Cloudflare placement semantics](https://developers.cloudfla
   images, query parameters, run IDs, keepalive and end signals work unchanged.
 - Fixed provider hosts only. Browser credentials/cookies are stripped; server keys
   are injected. Redirects are rejected. Requests are never automatically replayed.
-- Durable Objects hold shared admission state. Paid runs may finish beyond credit;
-  trial runs retain the existing $2 bounded overrun; untagged calls remain strict.
+- Durable Objects hold shared admission state. Paid runs may finish up to $10 beyond
+  credit; trial runs retain the existing $2 bounded overrun; untagged calls remain strict.
   Failed mandatory refreshes deny access. Budget revisions revoke runs when refreshed.
 - Hyperdrive caching **must be disabled** so snapshot age has a defined bound.
   Each invocation owns its postgres.js client; Hyperdrive pools origin connections.
