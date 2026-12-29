@@ -280,7 +280,7 @@ try {
     assert.equal(row.model, 'deepseek-flash');
     assert(Number(row.input_tokens) > 0 && Number(row.output_tokens) > 0, 'Real usage counts');
     const expectedMicro = Math.floor(
-      (Number(row.input_tokens) - Number(row.cached_input_tokens)) * 1.5 +
+      (Number(row.input_tokens) - Number(row.cached_input_tokens)) * 0.9 +
         Number(row.cached_input_tokens) * 0.006 +
         Number(row.output_tokens) * 1.2,
     );
