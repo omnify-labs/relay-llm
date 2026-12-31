@@ -177,7 +177,7 @@ it('trial runs share the bounded two-dollar overrun, including concurrent worksp
   expect(await stub.authorize(request())).toBe('budget_exceeded');
 });
 
-it('Indian free runs stop at the credit ceiling, including locally pending usage', async () => {
+it('Runs without a paid plan stop at the credit ceiling, including locally pending usage', async () => {
   value.budget = 500_000;
   value.planBase = 500_000;
   value.actors[actor].strictFreeBudget = true;
@@ -189,7 +189,7 @@ it('Indian free runs stop at the credit ceiling, including locally pending usage
   expect(await stub.authorize(request(null))).toBe('budget_exceeded');
 });
 
-it('Indian free accounts may use purchased credit without a grace extension', async () => {
+it('Accounts without a paid plan may use purchased credit without a grace extension', async () => {
   value.budget = 2_500_000;
   value.spend = 500_000;
   value.planBase = 500_000;

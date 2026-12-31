@@ -53,11 +53,10 @@ extend this exception to arbitrary providers or log translated content.
 - This is a **deliberate** trade-off, not a hole in the rule above. Spend is still
   recorded on **every** call (fully accounted, still fail-closed on a DB error). An
   admitted **paid** run may take the account up to `PAID_RUN_OVERRUN_USD` ($10) past its
-  budget; a **free/trial** account (plan base ≤ $10) up to `TRIAL_RUN_OVERRUN_USD` ($2).
+  budget; a **small paid plan** (plan base ≤ $10) up to `SMALL_PLAN_RUN_OVERRUN_USD` ($2).
   The allowance is on the account's total spend, so the crossing task can finish while a
   run that never ends stops. The run id is client-chosen: no allowance may be unbounded.
-  Exception: new Indian free grants with `india_50_strict` have zero overrun and
-  stop mid-run at the next model call; active paid plans retain the paid policy.
+  An account without a paid plan has zero overrun and stops mid-run at the next model call.
 - A run stays admitted until it ends. Reclamation: the extension's explicit end signal
   (`POST /v1/runs/:runId/end`, primary — drops the admission at once) and a **sliding**
   idle window (`RUN_ADMISSION_TTL_MS`, refreshed on every admitted call — an active run
