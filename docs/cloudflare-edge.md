@@ -69,8 +69,9 @@ charge. The account must be upgraded before deploying that setting. See
 
 Use a staging database and test account first. Production requires the existing billing
 schema/functions plus [`20261027_edge_admission.sql`](migrations/20261027_edge_admission.sql)
-[`20261028_edge_snapshots.sql`](migrations/20261028_edge_snapshots.sql) and
-[`20261211_deepseek_for_all_accounts.sql`](migrations/20261211_deepseek_for_all_accounts.sql), in that order.
+[`20261028_edge_snapshots.sql`](migrations/20261028_edge_snapshots.sql),
+[`20261211_deepseek_for_all_accounts.sql`](migrations/20261211_deepseek_for_all_accounts.sql) and
+[`20261231_free_stops_at_balance.sql`](migrations/20261231_free_stops_at_balance.sql), in that order.
 Apply as the billing-table owner. This adds private tables/functions and revocation
 triggers, without replacing the billing tables. The Worker role needs private-schema
 usage, private-table SELECT/INSERT/UPDATE/DELETE, private-function execution, and the

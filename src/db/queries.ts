@@ -18,7 +18,7 @@ export interface UserBudget {
   planBase: number;
   /** A workspace member who has reached the monthly limit their owner set. */
   memberBlocked: boolean;
-  /** New Indian free grants stop at the balance, including inside an admitted run. */
+  /** The payer has no paid plan, so a run stops at the balance. */
   strictFreeBudget: boolean;
 }
 
@@ -50,11 +50,9 @@ export async function getUserBudget(userId: string): Promise<UserBudget | null> 
   const sql = getDb();
   const rows = await sql`
     SELECT b.budget, b.spend, b.plan_base, public.workspace_member_blocked(${userId}) AS member_blocked,
-      CASE WHEN b.user_id = ${userId} AND u.free_credit_policy = 'india_50_strict'
-        THEN public.has_paid_subscription(${userId}::uuid) IS NOT TRUE
-        ELSE false END AS strict_free_budget
+      b.user_id = ${userId}
+        AND public.gets_daily_free_credits(${userId}::uuid) IS NOT FALSE AS strict_free_budget
     FROM user_budgets b
-    LEFT JOIN public.user_billing u ON u.user_id = ${userId}::uuid
     WHERE b.user_id = public.billing_account_id(${userId})
     LIMIT 1
   `;

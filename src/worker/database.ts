@@ -4,7 +4,7 @@ import {
   DEFAULT_ADMISSION_TTL_MS,
   FREE_TIER_PLAN_BASE_CEILING,
   MAX_ADMITTED_RUNS_PER_USER,
-  TRIAL_RUN_OVERRUN_USD,
+  SMALL_PLAN_RUN_OVERRUN_USD,
 } from '../billing/policy.js';
 import { calculateCostMicroUsd, safeTokenCount } from '../billing/pricing.js';
 import { recordUsage } from '../db/queries.js';
@@ -57,15 +57,13 @@ export async function snapshot(
       'revision', coalesce(v.revision, 0)::text,
       'actors', (SELECT coalesce(jsonb_object_agg(actor, jsonb_build_object(
         'payer', public.billing_account_id(actor),
-        'strictFreeBudget', CASE WHEN public.billing_account_id(actor) = actor
-          AND u.free_credit_policy = 'india_50_strict'
-          THEN public.has_paid_subscription(actor::uuid) IS NOT TRUE ELSE false END,
+        'strictFreeBudget', public.billing_account_id(actor) = actor
+          AND public.gets_daily_free_credits(actor::uuid) IS NOT FALSE,
         'memberLimit', trunc(w.monthly_cap_usd * 1000000),
         'memberSpend', coalesce(trunc(w.month_spend_usd * 1000000), 0)
       )), '{}'::jsonb)
         FROM jsonb_array_elements_text(${sql.json(actors)}::jsonb) AS a(actor)
-        LEFT JOIN LATERAL public.workspace_of(actor::uuid) w ON true
-        LEFT JOIN public.user_billing u ON u.user_id = actor::uuid),
+        LEFT JOIN LATERAL public.workspace_of(actor::uuid) w ON true),
       'settled', (SELECT coalesce(jsonb_agg(request_id::text), '[]'::jsonb) FROM relay_internal.requests
         WHERE settled_at IS NOT NULL AND request_id::text IN
           (SELECT jsonb_array_elements_text(${sql.json(pending)}::jsonb)))
@@ -123,7 +121,7 @@ export async function authorize(
 ): Promise<string> {
   const rows =
     await sql`SELECT relay_internal.authorize(${userId}, ${runId}, ${provider}, ${requestId}::uuid,
-    ${DEFAULT_ADMISSION_TTL_MS}, ${MAX_ADMITTED_RUNS_PER_USER}, ${FREE_TIER_PLAN_BASE_CEILING}, ${TRIAL_RUN_OVERRUN_USD}) AS result`;
+    ${DEFAULT_ADMISSION_TTL_MS}, ${MAX_ADMITTED_RUNS_PER_USER}, ${FREE_TIER_PLAN_BASE_CEILING}, ${SMALL_PLAN_RUN_OVERRUN_USD}) AS result`;
   if (!rows[0]?.result) throw new Error('Missing admission result');
   return rows[0].result;
 }

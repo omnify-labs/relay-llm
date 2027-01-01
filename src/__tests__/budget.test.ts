@@ -12,7 +12,7 @@ vi.mock('../db/queries.js', () => ({
   getUserBudget: (...args: unknown[]) => mockGetUserBudget(...args),
 }));
 
-import { budgetMiddleware, TRIAL_RUN_OVERRUN_USD } from '../billing/budget.js';
+import { budgetMiddleware, SMALL_PLAN_RUN_OVERRUN_USD } from '../billing/budget.js';
 import { PAID_RUN_OVERRUN_USD } from '../billing/policy.js';
 import {
   admitRun,
@@ -43,7 +43,7 @@ beforeEach(() => {
 
 beforeEach(() => __resetAdmissionsForTests());
 
-describe('budgetMiddleware — Indian 50-credit cohort without grace', () => {
+describe('budgetMiddleware — an account without a paid plan', () => {
   const balance = (spend: number, budget = 0.5) => ({
     spend,
     budget,
@@ -51,10 +51,10 @@ describe('budgetMiddleware — Indian 50-credit cohort without grace', () => {
     memberBlocked: false,
     strictFreeBudget: true,
   });
-  const call = (app: Hono, runId = 'india') =>
+  const call = (app: Hono, runId = 'free') =>
     app.request('/test', { headers: { 'X-Dassi-Run-Id': runId } });
 
-  it('stops the same task at 50 credits instead of granting a two-dollar overrun', async () => {
+  it('stops the same task at the balance instead of granting an overrun', async () => {
     const app = buildTestApp();
     mockGetUserBudget.mockResolvedValueOnce(balance(0.49));
     expect((await call(app)).status).toBe(200);
@@ -76,7 +76,7 @@ describe('budgetMiddleware — Indian 50-credit cohort without grace', () => {
   });
 
   it('respects a persisted stricter policy even if an old finite allowance is cached', async () => {
-    admitRun('user-42', 'india', Date.now(), 2);
+    admitRun('user-42', 'free', Date.now(), 2);
     mockGetUserBudget.mockResolvedValue(balance(0.51));
     expect((await call(buildTestApp())).status).toBe(402);
   });
@@ -236,7 +236,7 @@ describe('budgetMiddleware — per-run admission', () => {
 
 /**
  * Free/trial tier (plan base ≤ ceiling): a run admitted under budget may finish, but the
- * account's total spend stops at budget + TRIAL_RUN_OVERRUN_USD, so a runaway loop is still
+ * account's total spend stops at budget + SMALL_PLAN_RUN_OVERRUN_USD, so a runaway loop is still
  * bounded while a real user's crossing task is not cut off mid-run.
  */
 describe('budgetMiddleware — free/trial bounded overrun', () => {
@@ -247,7 +247,7 @@ describe('budgetMiddleware — free/trial bounded overrun', () => {
     const app = buildTestApp();
     mockGetUserBudget.mockResolvedValueOnce(trial(1.9));
     expect((await call(app, 'trial-run')).status).toBe(200);
-    mockGetUserBudget.mockResolvedValueOnce(trial(2 + TRIAL_RUN_OVERRUN_USD - 0.01));
+    mockGetUserBudget.mockResolvedValueOnce(trial(2 + SMALL_PLAN_RUN_OVERRUN_USD - 0.01));
     expect((await call(app, 'trial-run')).status).toBe(200);
   });
 
@@ -255,7 +255,7 @@ describe('budgetMiddleware — free/trial bounded overrun', () => {
     const app = buildTestApp();
     mockGetUserBudget.mockResolvedValueOnce(trial(1.9));
     await call(app, 'trial-run');
-    mockGetUserBudget.mockResolvedValueOnce(trial(2 + TRIAL_RUN_OVERRUN_USD));
+    mockGetUserBudget.mockResolvedValueOnce(trial(2 + SMALL_PLAN_RUN_OVERRUN_USD));
     expect((await call(app, 'trial-run')).status).toBe(402);
   });
 
@@ -280,7 +280,7 @@ describe('budgetMiddleware — free/trial bounded overrun', () => {
     const app = buildTestApp();
     mockGetUserBudget.mockResolvedValueOnce({ budget: 10, spend: 0, planBase: 10, memberBlocked: false });
     await call(app, 'edge-run');
-    mockGetUserBudget.mockResolvedValueOnce({ budget: 10, spend: 10 + TRIAL_RUN_OVERRUN_USD, planBase: 10, memberBlocked: false });
+    mockGetUserBudget.mockResolvedValueOnce({ budget: 10, spend: 10 + SMALL_PLAN_RUN_OVERRUN_USD, planBase: 10, memberBlocked: false });
     expect((await call(app, 'edge-run')).status).toBe(402);
   });
 
@@ -333,7 +333,7 @@ describe('budgetMiddleware — paid bounded overrun', () => {
     const app = buildTestApp();
     mockGetUserBudget.mockResolvedValueOnce({ budget: 12, spend: 0, planBase: 12, memberBlocked: false });
     await call(app, 'edge-run');
-    mockGetUserBudget.mockResolvedValueOnce({ budget: 12, spend: 12 + TRIAL_RUN_OVERRUN_USD, planBase: 12, memberBlocked: false });
+    mockGetUserBudget.mockResolvedValueOnce({ budget: 12, spend: 12 + SMALL_PLAN_RUN_OVERRUN_USD, planBase: 12, memberBlocked: false });
     expect((await call(app, 'edge-run')).status).toBe(200);
   });
 

@@ -294,8 +294,8 @@ run's partial work. Now the "out of credit" stop lands at a **task boundary**: t
 
 Every call of an admitted run is re-checked against budget plus an allowance, so the
 crossing task usually finishes while a run that never ends still stops. A **paid** run
-(plan base > $10) may overshoot by at most `PAID_RUN_OVERRUN_USD` ($10); a **free/trial**
-run (plan base ≤ $10) by at most `TRIAL_RUN_OVERRUN_USD` ($2, 200 credits). The ceiling is
+(plan base > $10) may overshoot by at most `PAID_RUN_OVERRUN_USD` ($10); a run on
+a **small paid plan** (plan base ≤ $10) by at most `SMALL_PLAN_RUN_OVERRUN_USD` ($2, 200 credits). The ceiling is
 on the account's total spend, so concurrent runs share it. Spend is recorded on every call,
 and a *new* run is refused once spend reaches the budget.
 
@@ -325,8 +325,8 @@ Other bounds:
 
 Paid accounts are capped at budget + `PAID_RUN_OVERRUN_USD`: the run id is
 client-supplied, so without a cap one id reused forever would spend without limit.
-Free/trial accounts are capped at budget + `TRIAL_RUN_OVERRUN_USD`, because free signups
-are cheap to mass-produce.
+Accounts without a paid plan are capped at their budget, because free signups are cheap to
+mass-produce.
 
 Requests **without** an `X-Dassi-Run-Id` header keep per-call enforcement unchanged, so
 older clients are unaffected.
@@ -569,20 +569,13 @@ admissions for the owner and historical workspace members, including removed sea
 Run `pnpm test:redemption-database` for concurrent grants, refunds and purchase
 preservation, alongside the existing typecheck, lint and unit tests.
 
-### Indian free registrations without run grace
+### Accounts on daily free credits stop at their balance
 
-After Dassi's regional grant migration is applied, `user_billing.free_credit_policy`
-identifies the `india_50_strict` cohort. Unpaid accounts in this cohort receive no
-run overrun: every model request, including an admitted run, checks the current
-balance. A 402 `Budget exceeded` uses the extension's existing upgrade UI. Purchased
-credits raise the usable balance normally; active paid plans retain existing paid
-admission behavior. Other accounts retain their existing grace policy. The strict
-free policy applies only when the actor pays from their own personal balance,
-never a workspace pool. Node and both edge paths use this same rule.
+An account that pays for itself and is topped up with daily free credits
+(`gets_daily_free_credits`: Free, and Lifetime without a monthly plan) gets no run overrun: every model request, including one inside an admitted run, checks the current
+balance. A 402 `Budget exceeded` uses the extension's existing upgrade UI. Bought credits
+raise the balance normally. A team member paid for by a workspace pool is unaffected. Node
+and both edge paths use this rule. A model response already in flight is settled in full, so
+the balance can still end slightly below zero.
 
-Deploy dependency: apply Dassi migration `20261201000100_india_free_credit_policy.sql`
-before deploying this Relay revision (budget reads fail closed if the column is
-missing). Deploy Relay before activating new grants with Dassi's
-`INDIA_FREE_CREDITS_START_AT`. The staging Worker's SQL admission migration also
-needs reapplying when using that path. A model response already in flight is fully
-settled; this removes the extra $2 grace, not per-token streaming overshoot.
+The staging Worker's SQL admission path needs `docs/migrations/20261231_free_stops_at_balance.sql`.

@@ -16,11 +16,11 @@ import { admittedOverrunUsd, admitRun } from './run-admission.js';
 import { runOverrunUsd } from './policy.js';
 
 /**
- * USD a free/trial account may spend past its budget so the run that crosses it can
- * finish (200 credits). The ceiling is on the account's total spend, so a runaway loop or
+ * USD an account on a small paid plan may spend past its budget so the run that crosses
+ * it can finish (200 credits). The ceiling is on the account's total spend, so a runaway loop or
  * concurrent runs share it and stop at budget + this amount.
  */
-export { TRIAL_RUN_OVERRUN_USD } from './policy.js';
+export { SMALL_PLAN_RUN_OVERRUN_USD } from './policy.js';
 
 /**
  * Budget check middleware.
