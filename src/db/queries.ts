@@ -51,7 +51,7 @@ export async function getUserBudget(userId: string): Promise<UserBudget | null> 
   const rows = await sql`
     SELECT b.budget, b.spend, b.plan_base, public.workspace_member_blocked(${userId}) AS member_blocked,
       b.user_id = ${userId}
-        AND public.has_paid_subscription(${userId}::uuid) IS NOT TRUE AS strict_free_budget
+        AND public.gets_daily_free_credits(${userId}::uuid) IS NOT FALSE AS strict_free_budget
     FROM user_budgets b
     WHERE b.user_id = public.billing_account_id(${userId})
     LIMIT 1

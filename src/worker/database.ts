@@ -58,7 +58,7 @@ export async function snapshot(
       'actors', (SELECT coalesce(jsonb_object_agg(actor, jsonb_build_object(
         'payer', public.billing_account_id(actor),
         'strictFreeBudget', public.billing_account_id(actor) = actor
-          AND public.has_paid_subscription(actor::uuid) IS NOT TRUE,
+          AND public.gets_daily_free_credits(actor::uuid) IS NOT FALSE,
         'memberLimit', trunc(w.monthly_cap_usd * 1000000),
         'memberSpend', coalesce(trunc(w.month_spend_usd * 1000000), 0)
       )), '{}'::jsonb)

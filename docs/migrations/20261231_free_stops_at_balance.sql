@@ -1,5 +1,5 @@
--- Add after 20261211_deepseek_for_all_accounts.sql. An account without a paid plan gets no
--- run overrun; the function is otherwise identical.
+-- Add after 20261211_deepseek_for_all_accounts.sql and dassi's 20261231000010_lifetime_daily_credits.sql.
+-- An account on daily free credits gets no run overrun; the function is otherwise identical.
 BEGIN;
 SET LOCAL lock_timeout = '2s';
 CREATE OR REPLACE FUNCTION relay_internal.authorize(
@@ -22,7 +22,7 @@ BEGIN
   IF b.spend IS NULL OR b.budget IS NULL OR b.plan_base IS NULL THEN
     RAISE EXCEPTION 'Incomplete budget record';
   END IF;
-  strict_free := payer = actor AND public.has_paid_subscription(actor::uuid) IS NOT TRUE;
+  strict_free := payer = actor AND public.gets_daily_free_credits(actor::uuid) IS NOT FALSE;
   DELETE FROM relay_internal.run_admissions WHERE user_id = actor
     AND (expires_at <= clock_timestamp() OR billing_account_id <> payer);
   SELECT * INTO a FROM relay_internal.run_admissions WHERE user_id = actor AND run_id = run;

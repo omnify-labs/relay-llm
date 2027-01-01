@@ -569,10 +569,10 @@ admissions for the owner and historical workspace members, including removed sea
 Run `pnpm test:redemption-database` for concurrent grants, refunds and purchase
 preservation, alongside the existing typecheck, lint and unit tests.
 
-### Accounts without a paid plan stop at their balance
+### Accounts on daily free credits stop at their balance
 
-An account that pays for itself and has no paid plan (`has_paid_subscription`) gets no run
-overrun: every model request, including one inside an admitted run, checks the current
+An account that pays for itself and is topped up with daily free credits
+(`gets_daily_free_credits`: Free, and Lifetime without a monthly plan) gets no run overrun: every model request, including one inside an admitted run, checks the current
 balance. A 402 `Budget exceeded` uses the extension's existing upgrade UI. Bought credits
 raise the balance normally. A team member paid for by a workspace pool is unaffected. Node
 and both edge paths use this rule. A model response already in flight is settled in full, so

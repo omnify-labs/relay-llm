@@ -166,7 +166,7 @@ describe('getUserBudget', () => {
     const { sql, values } = reconstructSql(mockSqlFn.mock.calls[0]);
     expect(sql).toBe(
       "SELECT b.budget, b.spend, b.plan_base, public.workspace_member_blocked($0) AS member_blocked, " +
-        'b.user_id = $1 AND public.has_paid_subscription($2::uuid) IS NOT TRUE AS strict_free_budget ' +
+        'b.user_id = $1 AND public.gets_daily_free_credits($2::uuid) IS NOT FALSE AS strict_free_budget ' +
         'FROM user_budgets b WHERE b.user_id = public.billing_account_id($3) LIMIT 1',
     );
     expect(values).toEqual(['u1', 'u1', 'u1', 'u1']);
